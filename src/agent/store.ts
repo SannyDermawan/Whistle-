@@ -17,6 +17,7 @@ export interface ClarifyState {
   other_token_options?: TokenCandidate[];
   asked: string[];
   pending?: string;
+  pending_options?: Array<{ label: string; value: string }>;
   tz?: string;
 }
 

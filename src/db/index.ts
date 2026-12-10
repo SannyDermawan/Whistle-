@@ -134,6 +134,16 @@ CREATE TABLE IF NOT EXISTS wallet_nonces (
   tg_id TEXT NOT NULL,
   expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS heartbeat (
+  name TEXT PRIMARY KEY,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outbox (
+  challenge_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  sent_at TEXT,
+  PRIMARY KEY (challenge_id, kind)
+);
 CREATE TABLE IF NOT EXISTS api_calls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   verdict_id TEXT NOT NULL,
@@ -146,7 +156,8 @@ CREATE TABLE IF NOT EXISTS api_calls (
 type G = typeof globalThis & { __whistleDb?: DatabaseSync };
 
 export function dbPath(): string {
-  return resolve(process.env.WHISTLE_DB ?? "data/whistle.db");
+  const p = process.env.WHISTLE_DB ?? "data/whistle.db";
+  return p === ":memory:" ? p : resolve(p);
 }
 
 export function db(): DatabaseSync {

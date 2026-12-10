@@ -10,3 +10,4 @@ anchor/keys/
 next-env.d.ts
 eval/cache/
 *.log
+.claude/settings.local.json
