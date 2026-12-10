@@ -75,6 +75,17 @@ export default function Docs() {
           </p>
         </section>
         <section className="sheet box">
+          <h3>Paying per verdict with x402</h3>
+          <p className="small" style={{ color: "var(--ink-2)" }}>
+            When x402 is on, <code>POST /api/resolve</code> without payment answers <code>402</code> with a <code>PAYMENT-REQUIRED</code> header (x402 v2, scheme{" "}
+            <code>exact</code> on Solana). The client signs one USDC <code>TransferChecked</code> to Whistle, with the memo given in the requirements, and sends it back in{" "}
+            <code>PAYMENT-SIGNATURE</code>. Whistle checks it, adds its own signature as fee payer (the client needs no SOL), settles it, then answers with the verdict and a{" "}
+            <code>PAYMENT-RESPONSE</code> header. The memo is a hash of the request body, so a payment buys only the request it was made for, and a payment is never
+            accepted twice. If the verdict fails after the payment settled, sending the same request again is free.
+          </p>
+          <p className="small muted" style={{ marginTop: 8 }}>Test networks only (devnet USDC) during the hackathon.</p>
+        </section>
+        <section className="sheet box">
           <h3>MCP server</h3>
           <p className="small" style={{ color: "var(--ink-2)" }}>
             Tools: <code>resolve</code>, <code>get_verdict</code>, <code>rules</code>. Runs over stdio.

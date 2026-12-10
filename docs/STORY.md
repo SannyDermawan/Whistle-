@@ -71,3 +71,11 @@ verdict is final. If the data is bad, the prize goes back to the organizer.
   Members `/guess` for free; the closest guess wins (ties: earliest entry). Settled with the same rule
   v1 engine and dispute window; no contest or no entries refunds the organizer. Verified end to end on
   a local validator with real CoinGecko data (`scripts/contest-e2e.ts`).
+- **x402.** Read the x402 v2 spec (core, HTTP transport, `exact` on SVM) and implemented the server
+  side of the Solana scheme: `402` + `PAYMENT-REQUIRED`, a static Path 1 verifier (compute budget
+  bounds, one `TransferChecked` to Whistle's token account, fee payer never in any instruction,
+  exactly two signers, one memo), Whistle as its own fee-payer sponsor, duplicate-settlement refusal.
+  First end-to-end run failed: the verdict took longer than a blockhash lives, so the payment expired.
+  Switched to the spec's "upfront" flow (settle, then compute) and added a credit so a payment is never
+  lost when the verdict fails afterwards. The next run hit a CoinGecko timeout right after paying; the
+  credit covered it. Clean run: 8 of 8 checks on a local validator.

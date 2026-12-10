@@ -49,6 +49,7 @@ export default function Pricing() {
             <li><code>POST /api/resolve</code> and an MCP server for agents</li>
             <li>Verdict + every number + every CoinGecko call</li>
             <li>First 500 verdicts a month free</li>
+            <li>Agents pay per call with x402 (USDC on Solana), no account needed</li>
           </ul>
         </div>
       </div>

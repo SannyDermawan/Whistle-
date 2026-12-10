@@ -94,7 +94,7 @@ Details, every case and every failure: [docs/EVAL.md](docs/EVAL.md).
 | 5 manipulation cases (fake pools, wick, pushed pool, thin pool, stale pools) | 5/5 handled |
 | Number guard: explanation with invented numbers | rejected |
 
-Plus 51 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
+Plus 57 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
 
 ## Community contests
 
@@ -123,6 +123,12 @@ Players never pay. Revenue comes from the people who run things (planned pricing
 - **Resolution API and MCP** ($0.02/verdict, first 500/month free): apps and agents ask Whistle to
   settle a price claim and get the verdict with evidence. `POST /api/resolve`, MCP tools `resolve`,
   `get_verdict`, `rules`.
+  Agents can pay per call with **x402** (v2, `exact` scheme on Solana): an unpaid call gets `402` and
+  a `PAYMENT-REQUIRED` header; the client signs one USDC transfer, Whistle co-signs as fee payer and
+  settles it, then returns the verdict with `PAYMENT-RESPONSE`. The payment memo is a hash of the
+  request body, so one payment buys exactly one request; replays are refused; if the verdict fails
+  after settlement the same request is free on retry. Enabled with `X402_ENABLED=1`, test networks
+  only. Tested end to end on a local validator (`scripts/x402-e2e.ts`, 8 checks).
 - **Group Pro** ($9/month): seasons, admin point budgets, templates, exports.
 
 ## Setup
@@ -161,6 +167,7 @@ read from the environment only and never logged.
 | `src/bot/` | Telegram bot (grammY), message cards, community contest commands |
 | `src/solana/` | Program client |
 | `src/mcp/` | MCP server |
+| `src/x402/` | x402 v2 payment gate for the Resolution API (verifier, settlement, client) |
 | `app/` | Next.js web: landing, proof page, contest page (`/k/<id>`), leaderboard, status, docs, pricing, wallet link, API routes |
 | `anchor/` | Anchor program and tests |
 | `eval/` | Evaluation harness and fixtures |
