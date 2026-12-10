@@ -8,6 +8,8 @@ loadEnv();
 import { tick } from "./service";
 import { db, logFailure } from "../db";
 import { createBot, notify } from "../bot/bot";
+import { contestTick } from "./contest";
+import { notifyContests } from "../bot/contests";
 
 const TICK_MS = Number(process.env.TICK_SECONDS || 20) * 1000;
 
@@ -25,7 +27,13 @@ async function main() {
       const rep = await tick();
       const n = rep.decided.length + rep.finalized.length + rep.expired.length + rep.retried.length;
       if (n) console.log(`[whistle] tick decided=${rep.decided.length} finalized=${rep.finalized.length} expired=${rep.expired.length} retried=${rep.retried.length}`);
-      if (bot) await notify(bot);
+      const kr = await contestTick();
+      const kn = kr.opened.length + kr.closed.length + kr.decided.length + kr.finalized.length;
+      if (kn) console.log(`[whistle] contests opened=${kr.opened.length} closed=${kr.closed.length} decided=${kr.decided.length} finalized=${kr.finalized.length}`);
+      if (bot) {
+        await notify(bot);
+        await notifyContests(bot);
+      }
     } catch (e) {
       logFailure("tick", null, e);
       console.error("[whistle] tick failed:", e instanceof Error ? e.message : e);
@@ -41,6 +49,8 @@ async function main() {
     await bot.api.setMyCommands([
       { command: "whistle", description: "Start a price challenge" },
       { command: "board", description: "Group leaderboard" },
+      { command: "guess", description: "Enter the open community contest" },
+      { command: "contest", description: "Admins: start a funded price contest" },
       { command: "tz", description: "Set this group's time zone" },
       { command: "link", description: "Link a Solana wallet" },
       { command: "help", description: "How Whistle works" },

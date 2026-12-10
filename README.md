@@ -94,7 +94,25 @@ Details, every case and every failure: [docs/EVAL.md](docs/EVAL.md).
 | 5 manipulation cases (fake pools, wick, pushed pool, thin pool, stale pools) | 5/5 handled |
 | Number guard: explanation with invented numbers | rejected |
 
-Plus 47 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
+Plus 51 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
+
+## Community contests
+
+A project or group admin runs a free "guess the price" contest with a prize they fund themselves.
+Members never pay and never deposit anything.
+
+1. Admin in the group: `/contest JUP Sunday 20:00 WIB prize 0.5 SOL`. Whistle picks the pools, fixes
+   the rules (closest guess wins, ties go to the earliest entry, entries close 60 minutes before the
+   deadline) and hashes them.
+2. The organizer opens `/k/<id>` and signs one transaction in Phantom or Solflare that creates the
+   contest on Solana with that rules hash and deposits the prize into the program's vault. Whistle
+   opens entries only after reading the account back: right hash, Whistle as referee, enough funds.
+3. Members: `/guess 0.92` (one guess each, a linked wallet is required so the prize can be paid).
+4. Three minutes after the deadline the price is computed with rule v1. Entrants can dispute within
+   60 minutes (second CoinGecko path). Then Whistle commits the result hash on chain and the escrow pays
+   the closest guess. No contest or no entries: the escrow refunds the organizer.
+
+Tested end to end on a local validator with real CoinGecko data: `scripts/contest-e2e.ts`.
 
 ## Business model
 
@@ -139,11 +157,11 @@ read from the environment only and never logged.
 | Path | What |
 |---|---|
 | `src/core/` | Rules, terms, the deterministic engine, dispute check, number guard, CoinGecko client, pool selection |
-| `src/agent/` | State machine (draft → clarify → open → locked → decided → final), parser, LLM wrapper with budget, points, scheduler |
-| `src/bot/` | Telegram bot (grammY) and message cards |
+| `src/agent/` | State machine (draft → clarify → open → locked → decided → final), parser, LLM wrapper with budget, points, scheduler, community contests (`contest.ts`) |
+| `src/bot/` | Telegram bot (grammY), message cards, community contest commands |
 | `src/solana/` | Program client |
 | `src/mcp/` | MCP server |
-| `app/` | Next.js web: landing, proof page, leaderboard, status, docs, pricing, wallet link, API routes |
+| `app/` | Next.js web: landing, proof page, contest page (`/k/<id>`), leaderboard, status, docs, pricing, wallet link, API routes |
 | `anchor/` | Anchor program and tests |
 | `eval/` | Evaluation harness and fixtures |
 | `docs/` | Research notes, rules, story, evaluation |

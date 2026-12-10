@@ -10,6 +10,7 @@ import { getChallenge, terms as rowTerms, upsertGroup, upsertUser, setGroupTz, o
 import { leaderboard, allowanceLeft, POINT_CHOICES } from "../agent/points";
 import { normalizeTz, TZ_LABEL } from "../agent/time";
 import { rulesCard, verdictCard, finalCard, HELP, esc, isPublicUrl, proofUrl, type Lang } from "./cards";
+import { registerContests } from "./contests";
 
 type Party = svc.Party;
 
@@ -126,6 +127,7 @@ export function createBot(token: string): Bot {
   };
 
   bot.command(["whistle", "w", "challenge"], (ctx) => startChallenge(ctx, ctx.match));
+  registerContests(bot);
 
   bot.command("tz", async (ctx) => {
     if (!ctx.chat) return;

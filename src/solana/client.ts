@@ -235,3 +235,64 @@ export class WhistleChain {
     return this.conn.getBalance(contestPdas(id, this.pid).vault);
   }
 }
+
+/**
+ * Unsigned transaction the organizer signs in their own wallet: create the contest account and fund
+ * its vault in one go. The referee (Whistle's authority) is recorded as the only account that can
+ * finalize and pay.
+ */
+export async function contestFundTx(
+  conn: Connection,
+  organizer: PublicKey,
+  id: string,
+  termsHash: string,
+  deadline: number,
+  referee: PublicKey,
+  lamports: bigint | number,
+  pid = programId(),
+): Promise<Transaction> {
+  const { contest, vault } = contestPdas(id, pid);
+  const create = new TransactionInstruction({
+    programId: pid,
+    keys: [
+      { pubkey: organizer, isSigner: true, isWritable: true },
+      { pubkey: contest, isSigner: false, isWritable: true },
+      { pubkey: vault, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([disc("create_contest"), id16(id), hex32(termsHash), i64(deadline), referee.toBuffer()]),
+  });
+  const fund = new TransactionInstruction({
+    programId: pid,
+    keys: [
+      { pubkey: organizer, isSigner: true, isWritable: true },
+      { pubkey: contest, isSigner: false, isWritable: true },
+      { pubkey: vault, isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([disc("fund_contest"), u64(lamports)]),
+  });
+  const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
+  const tx = new Transaction({ feePayer: organizer, blockhash, lastValidBlockHeight }).add(create, fund);
+  return tx;
+}
+
+/** Contest account fields the server checks before opening entries. */
+export async function readContest(conn: Connection, id: string, pid = programId()): Promise<null | { organizer: string; referee: string; termsHash: string; deadline: number; funded: number; paid: number; status: number }> {
+  const acc = await conn.getAccountInfo(contestPdas(id, pid).contest);
+  if (!acc) return null;
+  const d = acc.data;
+  // 8 disc | 32 organizer | 32 referee | 16 id | 32 terms | 32 verdict | 8 deadline | 8 funded | 8 paid | 1 status
+  let o = 8;
+  const organizer = new PublicKey(d.subarray(o, o + 32)).toBase58();
+  o += 32;
+  const referee = new PublicKey(d.subarray(o, o + 32)).toBase58();
+  o += 32 + 16;
+  const termsHash = d.subarray(o, o + 32).toString("hex");
+  o += 64;
+  const deadline = Number(d.readBigInt64LE(o));
+  const funded = Number(d.readBigUInt64LE(o + 8));
+  const paid = Number(d.readBigUInt64LE(o + 16));
+  const status = d[o + 24]!;
+  return { organizer, referee, termsHash, deadline, funded, paid, status };
+}

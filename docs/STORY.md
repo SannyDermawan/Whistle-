@@ -65,3 +65,9 @@ verdict is final. If the data is bad, the prize goes back to the organizer.
   tomorrow" as "any time before" (should ask), did not know "at least", and did not know "yesterday"
   (so it would have accepted a deadline in the past). Fixed; 20 of 20 on the second run. Both runs are
   in `docs/EVAL.md`.
+- **Community contests.** `/contest JUP Sunday 20:00 WIB prize 0.5 SOL` creates a contest with
+  hashed rules; the organizer signs one create+fund transaction in their own wallet on `/k/<id>`;
+  Whistle opens entries only after reading the account back from Solana (rules hash, referee, funds).
+  Members `/guess` for free; the closest guess wins (ties: earliest entry). Settled with the same rule
+  v1 engine and dispute window; no contest or no entries refunds the organizer. Verified end to end on
+  a local validator with real CoinGecko data (`scripts/contest-e2e.ts`).

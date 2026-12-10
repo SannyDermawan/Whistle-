@@ -167,9 +167,33 @@ export function db(): DatabaseSync {
     if (p !== ":memory:") mkdirSync(dirname(p), { recursive: true });
     const d = new DatabaseSync(p);
     d.exec(SCHEMA);
+    migrate(d);
     g.__whistleDb = d;
   }
   return g.__whistleDb;
+}
+
+/** Additive column migrations for databases created by older builds. */
+const COLUMNS: Array<[string, string, string]> = [
+  ["contests", "organizer_wallet", "TEXT"],
+  ["contests", "message_id", "INTEGER"],
+  ["contests", "decided_at", "TEXT"],
+  ["contests", "final_at", "TEXT"],
+  ["contests", "final_json", "TEXT"],
+  ["contests", "dispute_json", "TEXT"],
+  ["contests", "refund_tx", "TEXT"],
+  ["contests", "last_error", "TEXT"],
+  ["contests", "attempts", "INTEGER NOT NULL DEFAULT 0"],
+  ["contests", "next_attempt_at", "TEXT"],
+  ["contests", "lang", "TEXT"],
+  ["contests", "updated_at", "TEXT"],
+];
+
+function migrate(d: DatabaseSync): void {
+  for (const [table, col, type] of COLUMNS) {
+    const cols = d.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  }
 }
 
 export function nowIso(): string {

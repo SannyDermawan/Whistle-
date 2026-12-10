@@ -111,7 +111,7 @@ instead. Also covered by unit tests in `tests/explain.test.ts`.
 
 | Check | Result |
 |---|---|
-| Unit and integration tests (`npm test`) | 47 / 47 |
+| Unit and integration tests (`npm test`) | 51 / 51 |
 | Rust program tests with LiteSVM (`scripts/program.sh test`) | 13 / 13 |
 | End-to-end through the TS client on a local validator (`npm run test:program`) | 14 / 14, incl. decide before deadline fails, decide twice fails, pay more than the vault fails, pay before final fails |
 | Live run on a local validator | a challenge locked at 02:42 UTC with deadline 02:53 was settled by the agent loop alone at 02:56:19 (deadline + 3 min) and its verdict hash committed on chain |
