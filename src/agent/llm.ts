@@ -7,6 +7,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { z } from "zod";
 import { DraftSchema, type Draft } from "./draft";
 import { guardExplanation } from "../core/explain";
 import { db, nowIso, logFailure } from "../db";
@@ -17,12 +18,43 @@ const PRICES: Record<string, { in: number; out: number }> = {
   "claude-opus-5-5": { in: 4, out: 20 },
 };
 
+/** "groq" (free tier, rate-limited) when GROQ_API_KEY is set and no Anthropic key, unless LLM_PROVIDER says otherwise. */
+export function llmProvider(): "anthropic" | "groq" | null {
+  const want = process.env.LLM_PROVIDER;
+  if (want === "groq") return process.env.GROQ_API_KEY ? "groq" : null;
+  if (want === "anthropic") return process.env.ANTHROPIC_API_KEY ? "anthropic" : null;
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.GROQ_API_KEY) return "groq";
+  return null;
+}
+
 export function llmModel(): string {
+  if (llmProvider() === "groq") return process.env.GROQ_MODEL || "openai/gpt-oss-120b";
   return process.env.LLM_MODEL || "claude-sonnet-5-5";
 }
 
 export function llmAvailable(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY && process.env.LLM_DISABLED !== "1";
+  return llmProvider() !== null && process.env.LLM_DISABLED !== "1";
+}
+
+/** Groq's OpenAI-compatible chat endpoint, called with plain fetch. Free tier: cost recorded as $0. */
+async function groqChat(system: string, user: string, json: boolean): Promise<{ text: string; usage: { input_tokens: number; output_tokens: number } }> {
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+    body: JSON.stringify({
+      model: llmModel(),
+      temperature: 0,
+      max_tokens: 2000,
+      ...(llmModel().includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+      ...(json ? { response_format: { type: "json_object" } } : {}),
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!r.ok) throw new Error(`groq ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = (await r.json()) as { choices: Array<{ message: { content: string } }>; usage?: { prompt_tokens: number; completion_tokens: number } };
+  return { text: j.choices[0]?.message.content ?? "", usage: { input_tokens: j.usage?.prompt_tokens ?? 0, output_tokens: j.usage?.completion_tokens ?? 0 } };
 }
 
 let client: Anthropic | null = null;
@@ -65,7 +97,7 @@ function budgetOk(ref: string | null): boolean {
 }
 
 function record(purpose: string, model: string, ref: string | null, usage: { input_tokens: number; output_tokens: number }): void {
-  const p = PRICES[model] ?? PRICES["claude-sonnet-5-5"]!;
+  const p = llmProvider() === "groq" ? { in: 0, out: 0 } : PRICES[model] ?? PRICES["claude-sonnet-5-5"]!;
   const cost = (usage.input_tokens * p.in + usage.output_tokens * p.out) / 1e6;
   db()
     .prepare("INSERT INTO llm_usage (purpose, model, ref, input_tokens, output_tokens, cost_usd, created_at) VALUES (?,?,?,?,?,?,?)")
@@ -92,6 +124,19 @@ export async function llmParse(text: string, nowMs: number, refTz: string, ref: 
   if (!llmAvailable() || !budgetOk(ref)) return null;
   const model = llmModel();
   const refDate = new Intl.DateTimeFormat("en-CA", { timeZone: refTz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "long" }).format(new Date(nowMs));
+  const userMsg = `Reference: now is ${new Date(nowMs).toISOString()} (UTC). Today's local date in ${refTz} is ${refDate}.\nMessage: <<<${text.slice(0, 500)}>>>`;
+  if (llmProvider() === "groq") {
+    try {
+      const sys = `${PARSE_SYSTEM}\nAnswer with one JSON object only, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(DraftSchema))}`;
+      const res = await groqChat(sys, userMsg, true);
+      record("parse", model, ref, res.usage);
+      const ok = DraftSchema.safeParse(JSON.parse(res.text));
+      return ok.success ? ok.data : null; // malformed output falls back to the rule parser
+    } catch (e) {
+      logFailure("llm.parse", ref, e);
+      return null;
+    }
+  }
   try {
     const res = await anthropic().messages.parse({
       model,
@@ -101,7 +146,7 @@ export async function llmParse(text: string, nowMs: number, refTz: string, ref: 
       messages: [
         {
           role: "user",
-          content: `Reference: now is ${new Date(nowMs).toISOString()} (UTC). Today's local date in ${refTz} is ${refDate}.\nMessage: <<<${text.slice(0, 500)}>>>`,
+          content: userMsg,
         },
       ],
     });
@@ -115,7 +160,9 @@ export async function llmParse(text: string, nowMs: number, refTz: string, ref: 
 }
 
 const EXPLAIN_SYSTEM = `You write the 1-2 sentence explanation under a referee verdict in a Telegram group.
+Write it in the language named on the first line of the user message.
 Use ONLY numbers that appear in the JSON facts, copied as written. Do not compute new numbers, percentages or dates.
+Do not mention internal codes (WIN_A, WIN_B, pool ids, field names); state the price at the deadline against the threshold, then whether the claim held.
 Do not predict prices, give advice or use the words bet, wager or gamble. Plain, friendly, no emojis, no markdown.`;
 
 /** Returns an LLM explanation that passed the number guard, or null. */
@@ -126,6 +173,18 @@ export async function llmExplain(
 ): Promise<{ text: string; guard: ReturnType<typeof guardExplanation> } | null> {
   if (!llmAvailable() || !budgetOk(ref)) return null;
   const model = llmModel();
+  const userMsg = `Language: ${lang === "id" ? "Indonesian" : "English"}.\nFacts:\n${JSON.stringify(facts)}`;
+  if (llmProvider() === "groq") {
+    try {
+      const res = await groqChat(EXPLAIN_SYSTEM, userMsg, false);
+      record("explain", model, ref, res.usage);
+      const text = res.text.trim();
+      return { text, guard: guardExplanation(text, facts) };
+    } catch (e) {
+      logFailure("llm.explain", ref, e);
+      return null;
+    }
+  }
   try {
     const res = await anthropic().messages.create({
       model,
@@ -135,7 +194,7 @@ export async function llmExplain(
       messages: [
         {
           role: "user",
-          content: `Language: ${lang === "id" ? "Indonesian" : "English"}.\nFacts:\n${JSON.stringify(facts)}`,
+          content: userMsg,
         },
       ],
     });

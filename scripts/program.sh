@@ -14,8 +14,8 @@ fi
 cd "$WORK"
 
 build() {
-  # SBPF v0: loads in the LiteSVM tests and on every cluster.
-  cargo build-sbf --manifest-path programs/whistle/Cargo.toml --arch v0
+  # SBPF v0 for the LiteSVM tests. Devnet rejects new v0-v2 deployments (SIMD-0500), so deploy builds v3.
+  cargo build-sbf --manifest-path programs/whistle/Cargo.toml --arch "${ARCH:-v0}"
   anchor idl build -p whistle -o target/idl/whistle.json 2>/dev/null || echo "(idl build skipped)"
 }
 
@@ -23,7 +23,7 @@ case "${1:-test}" in
   build) build ;;
   test) build && cargo test -p whistle -- --test-threads=4 ;;
   deploy)
-    build
+    ARCH=v3 build
     solana program deploy target/deploy/whistle.so \
       --program-id target/deploy/whistle-keypair.json \
       --url "${RPC:-devnet}" \

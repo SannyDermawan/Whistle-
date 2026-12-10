@@ -61,10 +61,10 @@ and enforces the referee's own rules on chain:
 | Source | [anchor/programs/whistle/src/lib.rs](anchor/programs/whistle/src/lib.rs) |
 | Tests | 13 LiteSVM tests in Rust + 14-step end-to-end test through the TypeScript client on a local validator |
 
-> **Devnet status:** the program is built and passes all tests on a local validator. Deploying to
-> devnet needs about 3 devnet SOL in the deploy wallet; the public faucets were rate-limited or closed
-> to automated requests while building. Until it is deployed, the agent keeps running and retries the
-> chain writes every tick; the proof page shows them as pending.
+> **Devnet status:** deployed on 10 Dec 2026 (deploy tx
+> `3wm6usytcvnvXEAyVMn4RaGLBNyyGxiqFMevkF9z4rXoUkGr3yi2mjd1SWwDRDJqyFGNM2bhyPRY9wtZGa9qp3av`).
+> Devnet no longer accepts new SBPF v0-v2 programs (SIMD-0500), so `scripts/program.sh deploy` builds
+> SBPF v3; the LiteSVM tests keep using v0.
 
 ## Resolution rules v1
 
@@ -154,6 +154,10 @@ mentions and button taps), add it to a group, then `/tz WIB` and `/whistle ...`.
 Privacy: Whistle stores only the Telegram user ID, username, and the challenge text.
 
 ### Environment
+
+The language model is optional and pluggable: `ANTHROPIC_API_KEY` (Claude) or `GROQ_API_KEY` (Groq free tier,
+default model `openai/gpt-oss-120b`, recorded at $0). With neither, the rule parser and template text are used.
+`npx tsx scripts/llm-probe.ts` checks the configured provider.
 
 See [.env.example](.env.example). Secrets (bot token, CoinGecko key, LLM key, Solana secret key) are
 read from the environment only and never logged.

@@ -87,3 +87,9 @@ verdict is final. If the data is bad, the prize goes back to the organizer.
   call no contest themselves. Proof page got a hover crosshair, an evidence replay and a dispute ring.
   Two bugs found while checking: headline spaces lost around the highlighted word, and counters that
   showed 0 when the observer fired late. Both fixed. Details in `docs/DESIGN.md`.
+- **Devnet and a free model.** The first devnet deploy failed: devnet now rejects new SBPF v0-v2
+  programs (SIMD-0500), and the program was built as v0 for the LiteSVM tests. Deploy now builds v3.
+  Added Groq as a free language-model provider next to Claude (plain fetch, JSON output checked
+  against the same Draft schema, explanation still behind the number guard). Groq had retired the
+  first model tried; switched to `openai/gpt-oss-120b`. Explanations came back in English when
+  Indonesian was asked; the system prompt now names the language rule explicitly.
