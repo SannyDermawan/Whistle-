@@ -1,0 +1,44 @@
+{
+  "name": "whistle",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Whistle: the AI referee for crypto price challenges. Exact rules, locked on Solana, settled from CoinGecko data with public evidence.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "web": "next start -p ${PORT:-3000}",
+    "agent": "tsx src/agent/main.ts",
+    "start": "node scripts/start-all.mjs",
+    "mcp": "tsx src/mcp/server.ts",
+    "test": "vitest run",
+    "eval": "tsx eval/run.ts",
+    "eval:build": "tsx eval/build-historical.ts",
+    "test:program": "tsx anchor/tests/program.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^6.0.0",
+    "grammy": "^1.48.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tweetnacl": "^1.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

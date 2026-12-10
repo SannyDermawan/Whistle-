@@ -1,0 +1,18 @@
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+whistle = "D6qmdhsTekEzAXVdfaGjd2pKaBbz1NvPKWWN56unamKw"
+
+[programs.devnet]
+whistle = "D6qmdhsTekEzAXVdfaGjd2pKaBbz1NvPKWWN56unamKw"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/whistle-authority.json"
+
+[scripts]
+test = "cargo test"
