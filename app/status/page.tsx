@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getStatus } from "@/src/web/data";
 import { explorerAddress } from "@/src/solana/client";
+import { CountUp } from "../_components/motion/CountUp";
 
 export const metadata: Metadata = { title: "Status" };
 export const dynamic = "force-dynamic";
@@ -26,11 +27,11 @@ export default function Status() {
       <div className="stat-grid">
         <div>
           <div className="eyebrow">Settled</div>
-          <div className="v">{(s.counts.FINAL ?? 0) + (s.counts.DECIDED ?? 0)}</div>
+          <div className="v"><CountUp value={(s.counts.FINAL ?? 0) + (s.counts.DECIDED ?? 0)} /></div>
         </div>
         <div>
           <div className="eyebrow">Waiting for deadline</div>
-          <div className="v">{(s.counts.LOCKED ?? 0) + (s.counts.RESOLVING ?? 0)}</div>
+          <div className="v"><CountUp value={(s.counts.LOCKED ?? 0) + (s.counts.RESOLVING ?? 0)} /></div>
         </div>
         <div>
           <div className="eyebrow">LLM spend today</div>
@@ -39,7 +40,7 @@ export default function Status() {
         </div>
         <div>
           <div className="eyebrow">CoinGecko calls 24h</div>
-          <div className="v">{s.cgCalls24h}</div>
+          <div className="v"><CountUp value={s.cgCalls24h} /></div>
           <div className="small muted">mode: {s.cgMode}</div>
         </div>
       </div>

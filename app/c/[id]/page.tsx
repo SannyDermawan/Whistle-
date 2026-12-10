@@ -6,7 +6,7 @@ import { claimText } from "@/src/core/terms";
 import { fmtUsd, fmtPct } from "@/src/core/explain";
 import { fmtLocal } from "@/src/agent/time";
 import { explorerTx, explorerAddress, challengePda, cluster } from "@/src/solana/client";
-import { Countdown, LocalTime } from "../../_components/Countdown";
+import { Countdown, LocalTime, DisputeRing } from "../../_components/Countdown";
 import { PriceChart } from "../../_components/PriceChart";
 import { EvidenceLog } from "../../_components/EvidenceLog";
 
@@ -40,7 +40,7 @@ function stages(m: ProofModel): Array<{ l: string; s: React.ReactNode; st: StepS
     },
     {
       l: "Dispute window",
-      s: m.disputeEndsAt ? (S === "DECIDED" ? <Countdown to={m.disputeEndsAt} prefix="closes in " /> : S === "DISPUTED" ? "second path running" : "closed") : `${getRules(t?.rule_version ?? "v1").dispute_window_min} min after verdict`,
+      s: m.disputeEndsAt ? (S === "DECIDED" ? <DisputeRing to={m.disputeEndsAt} minutes={getRules(t?.rule_version ?? "v1").dispute_window_min} /> : S === "DISPUTED" ? "second path running" : "closed") : `${getRules(t?.rule_version ?? "v1").dispute_window_min} min after verdict`,
       st: S === "DECIDED" || S === "DISPUTED" ? "now" : passed(6) ? "done" : "todo",
     },
     { l: "Final", s: row.final_at ? row.final_at.slice(0, 16).replace("T", " ") : "—", st: S === "FINAL" ? "done" : "todo" },
@@ -97,7 +97,8 @@ export default async function ProofPage({ params }: { params: Promise<{ id: stri
         <div className="stack">
           {/* Verdict receipt */}
           {v && t ? (
-            <section className="sheet receipt" aria-label="Verdict">
+            <section className={`sheet receipt${final ? " is-final" : ""}`} aria-label="Verdict">
+              {final && <span className={`ref-card ${outcome === "NO_CONTEST" ? "nc" : ""}`} aria-hidden><span>FINAL</span></span>}
               <div className="eyebrow">{final ? "Final verdict" : "Verdict · dispute window open"}</div>
               <div className="big" style={{ marginTop: 6 }}>
                 {outcome === "NO_CONTEST" ? "No contest" : `${winner} wins`}

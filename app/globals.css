@@ -219,3 +219,4 @@ code { overflow-wrap: anywhere; }
 }
 .stepper.five { grid-template-columns: repeat(5, 1fr); }
 @media (max-width: 820px) { .stepper.five { grid-template-columns: 1fr; } }
+.tnum { font-variant-numeric: tabular-nums; }

@@ -1,4 +1,7 @@
-/** Server-rendered SVG: one-minute closes per pool before the deadline, the 5-minute window, the threshold. */
+"use client";
+import { useState } from "react";
+
+/** SVG chart with a hover crosshair: one-minute closes per pool before the deadline, the 5-minute window, the threshold. */
 const COLORS = ["#16150f", "#2856c7", "#b2721b", "#1e7a4c"];
 
 export function PriceChart({
@@ -38,9 +41,30 @@ export function PriceChart({
   };
   const ticks = [y0 + pad, (y0 + y1) / 2, y1 - pad];
   const label = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
+  const [hx, setHx] = useState<number | null>(null);
+  const tAt = (px: number) => t0 + ((px - L) / (W - L - R)) * (t1 - t0);
+  // last close at or before the hovered minute, per pool (a close holds until the next trade)
+  const at = (tt: number) =>
+    series.map((s) => {
+      let v: number | undefined;
+      for (const c of s.candles) if (c[0] <= tt) v = c[1];
+      return v;
+    });
+  const ht = hx === null ? null : Math.min(t1, Math.max(t0, tAt(hx)));
+  const hv = ht === null ? [] : at(ht);
   return (
     <div className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Minute closes per pool before the deadline">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label="Minute closes per pool before the deadline"
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const px = ((e.clientX - r.left) / r.width) * W;
+          setHx(px >= L && px <= W - R ? px : null);
+        }}
+        onPointerLeave={() => setHx(null)}
+      >
         <rect x={x(deadline - windowMin * 60)} y={T} width={x(deadline) - x(deadline - windowMin * 60)} height={H - T - B} fill="#f8ecc3" />
         {ticks.map((v, i) => (
           <g key={i}>
@@ -65,9 +89,15 @@ export function PriceChart({
           let d = `M${x(c[0]![0]).toFixed(1)},${y(c[0]![1]).toFixed(1)}`;
           for (let k = 1; k < c.length; k++) d += `H${x(c[k]![0]).toFixed(1)}V${y(c[k]![1]).toFixed(1)}`;
           d += `H${x(deadline).toFixed(1)}`;
-          return <path key={i} d={d} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="1.6" strokeLinejoin="round" opacity={0.9} />;
+          return <path key={i} d={d} pathLength={1} className="draw" style={{ ["--d" as string]: `${i * 140}ms` }} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth="1.6" strokeLinejoin="round" opacity={0.9} />;
         })}
-        {final !== undefined && <circle cx={x(deadline)} cy={y(final)} r="4.5" fill="#f2c230" stroke="#16150f" strokeWidth="1.5" />}
+        {final !== undefined && <circle cx={x(deadline)} cy={y(final)} r="4.5" fill="#f2c230" stroke="#16150f" strokeWidth="1.5" className="final-dot" />}
+        {ht !== null && hx !== null && (
+          <g className="xhair" pointerEvents="none">
+            <line x1={hx} x2={hx} y1={T} y2={H - B} stroke="#16150f" strokeDasharray="2 3" />
+            {hv.map((v, i) => (v === undefined ? null : <circle key={i} cx={hx} cy={y(v)} r="3.5" fill="#fff" stroke={COLORS[i % COLORS.length]} strokeWidth="1.6" />))}
+          </g>
+        )}
         <line x1={x(deadline)} x2={x(deadline)} y1={T} y2={H - B} stroke="#16150f" strokeWidth="1" />
         <text x={L} y={H - 8} fontSize="11" fill="#807b6c" fontFamily="var(--mono)">
           {label(t0)} UTC
@@ -79,6 +109,18 @@ export function PriceChart({
           {label(deadline)} deadline
         </text>
       </svg>
+      <div className="xh-read mono" aria-live="off">
+        {ht === null ? (
+          <span className="muted">Hover the chart to read each pool&apos;s close</span>
+        ) : (
+          <>
+            <b>{label(ht)} UTC</b>
+            {hv.map((v, i) => (
+              <span key={i}><i style={{ background: COLORS[i % COLORS.length] }} />{v === undefined ? "no trade yet" : fmt(v)}</span>
+            ))}
+          </>
+        )}
+      </div>
       <div className="legend">
         {series.map((s, i) => (
           <span key={i}>

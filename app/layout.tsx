@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Inter_Tight, JetBrains_Mono } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
+import "./motion.css";
+import "./landing.css";
 import { Mark } from "./_components/Mark";
+import { ScrollProgress } from "./_components/motion/ScrollProgress";
 
 const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", weight: ["600", "700", "800"] });
 const sans = Inter_Tight({ subsets: ["latin"], variable: "--font-sans" });
@@ -20,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable}`}>
       <body>
+        <ScrollProgress />
         <header className="nav">
           <div className="wrap">
             <Link href="/" className="brand" aria-label="Whistle home">

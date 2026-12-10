@@ -79,3 +79,11 @@ verdict is final. If the data is bad, the prize goes back to the organizer.
   Switched to the spec's "upfront" flow (settle, then compute) and added a credit so a payment is never
   lost when the verdict fails afterwards. The next run hit a CoinGecko timeout right after paying; the
   credit covered it. Clean run: 8 of 8 checks on a local validator.
+- **Interface pass from the references.** Studied each reference live (Kleros, UMA Explorer, GitHub
+  Actions, bonkbot, recent.design; Polymarket refused the connection) and measured what moves and how:
+  UMA's `cubic-bezier(0.23,1,0.32,1)` at 180ms became our motion token. Rebuilt the landing page as a
+  story: a chat replay in the hero, scrollytelling for the four steps, a dark "where the AI is allowed"
+  section, and a rules playground that runs the production engine, so a visitor can make the referee
+  call no contest themselves. Proof page got a hover crosshair, an evidence replay and a dispute ring.
+  Two bugs found while checking: headline spaces lost around the highlighted word, and counters that
+  showed 0 when the observer fired late. Both fixed. Details in `docs/DESIGN.md`.

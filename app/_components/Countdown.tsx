@@ -35,3 +35,26 @@ export function LocalTime({ iso }: { iso: string }) {
   }, [iso]);
   return <span suppressHydrationWarning>{s ?? iso.slice(0, 16).replace("T", " ") + " UTC"}</span>;
 }
+
+/** Dispute window as a draining ring (UMA Explorer pattern), with the time left beside it. */
+export function DisputeRing({ to, minutes }: { to: string; minutes: number }) {
+  const target = Date.parse(to);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const total = minutes * 60_000;
+  const left = now === null ? total : Math.max(0, target - now);
+  const C = 2 * Math.PI * 7;
+  return (
+    <span className="dring" suppressHydrationWarning>
+      <svg viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="7" className="bg" />
+        <circle cx="9" cy="9" r="7" className="fg" style={{ strokeDasharray: C, strokeDashoffset: C * (1 - left / total) }} />
+      </svg>
+      <span className="mono">{now === null ? "…" : left > 0 ? "closes in " + fmt(left) : "closed"}</span>
+    </span>
+  );
+}
