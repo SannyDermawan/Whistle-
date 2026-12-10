@@ -1,0 +1,67 @@
+# The story
+
+## The argument
+
+It is Wednesday night in a Telegram group called Degen Jaksel. Andi posts: "BONK tembus 0,00003
+Jumat malam." Budi replies: "No way." The group picks sides. Friday comes. BONK touched 0.00003 for one
+minute on one small pool at 19:40, then closed at 0.0000287. Andi posts a screenshot of the wick. Budi
+posts a screenshot of a different chart. Nobody agreed what "tembus" meant, which pool counts, or
+which "malam" it was. The argument lasts longer than the trade would have.
+
+Every crypto group has this argument every week. The people in it are not short of opinions or
+charts. They are short of a referee: someone who pins down the rules before the outcome is known and
+then calls it from data both sides accept.
+
+## What Whistle does
+
+Whistle is that referee, as a Telegram bot.
+
+1. **Clarify.** Andi types `/whistle BONK tembus 0,00003 Jumat malam`. Whistle asks at most three
+   questions with buttons: "What time Friday?", "Which time zone?", "Above at 20:00 exactly, or any
+   time before?" It resolves BONK to its mint address, not just the ticker.
+2. **Lock.** Whistle posts a rules card. Budi taps "Take the other side". At that moment Whistle picks
+   the pools the challenge will be settled on, hashes the rules, and writes the hash to a Solana
+   program. Nobody can change them after.
+3. **Settle.** Three minutes after the deadline, Whistle pulls one-minute candles from CoinGecko's
+   onchain data for those pools, takes the median, and posts the verdict with a proof page: every API
+   call, every number, the rules, and the Solana transactions.
+4. **No contest** when the data is not good enough: pools that disagree, a one-minute wick, a pool
+   that stopped trading. A referee that sometimes says "I can't call this fairly" is more trustworthy
+   than one that always picks a winner.
+5. **Dispute.** The loser has an hour to dispute. Whistle checks a second CoinGecko data path. It can
+   turn a verdict into no contest; it never flips it.
+
+Players use free weekly points, not money. The group gets a leaderboard.
+
+## Why the AI is on a short leash
+
+A language model is good at reading "tembus 0,00003 Jumat malam" and bad at being an impartial judge.
+So Whistle uses it only to structure the message and to write the final sentence. The verdict is
+computed by deterministic code under a versioned rulebook, and any number the model writes that is
+not in the evidence log gets the sentence thrown out.
+
+## Who pays
+
+Players never pay. Communities pay to run price-prediction contests whose prizes sit in a Solana
+escrow that only releases after a final verdict. Apps and agents pay per verdict through the
+Resolution API and MCP server. Groups can upgrade to Pro for seasons and admin tools.
+
+## The second story: a community quiz
+
+A DePIN project wants to run "Guess our token price on launch day + 7". Today an admin collects
+guesses in a form and announces a winner from a screenshot. With Whistle the organizer funds the prize
+into escrow, members enter for free in the group, and the escrow pays the closest guess after the
+verdict is final. If the data is bad, the prize goes back to the organizer.
+
+## Build log
+
+- **Day 1 (9-10 Dec 2026).** Research: read the brief end to end, verified every CoinGecko endpoint
+  live, found that minute candles are sparse for long-tail tokens (so "at least 3 of 5 candles" from
+  the brief would make most tokens unrefereeable; replaced with carry-forward + staleness), found the
+  fake MONERO/SOL pools (so pool choice needs a price sanity check), and measured candle lag (~1 min).
+  Built the engine, the CoinGecko client, the Anchor program (13 LiteSVM tests), the Telegram bot, the
+  scheduler, the proof page and the Resolution API + MCP server.
+- **Evaluation, first run.** The rule parser got 17 of 20 ambiguous sentences right. It treated "by
+  tomorrow" as "any time before" (should ask), did not know "at least", and did not know "yesterday"
+  (so it would have accepted a deadline in the past). Fixed; 20 of 20 on the second run. Both runs are
+  in `docs/EVAL.md`.

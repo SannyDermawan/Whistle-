@@ -134,7 +134,7 @@ describe("challenge lifecycle", () => {
       }),
     );
     const now = Date.parse("2026-12-10T03:00:00Z");
-    const r = await svc.createChallenge("chat3", andi, "BONK above 0.00003 on 2026-12-12 20:00 WIB", now);
+    const r = await svc.createChallenge("chat3", andi, "BONK closes above 0.00003 on 2026-12-12 20:00 WIB", now);
     expect(r.kind).toBe("open");
     await svc.accept(r.id, budi, now);
     await svc.tick(D * 1000 + 4 * 60000);
@@ -146,7 +146,7 @@ describe("challenge lifecycle", () => {
   it("expires an open challenge nobody takes", async () => {
     svc.setCoinGecko(new CoinGecko({ mode: "public", fetchImpl: fakeFetch(() => 0.0000311), ratePerMin: 100000 }));
     const now = Date.parse("2026-12-10T03:00:00Z");
-    const r = await svc.createChallenge("chat4", andi, "BONK above 0.00003 on 2026-12-12 20:00 WIB", now);
+    const r = await svc.createChallenge("chat4", andi, "BONK closes above 0.00003 on 2026-12-12 20:00 WIB", now);
     const rep = await svc.tick(Date.parse("2026-12-12T12:55:00Z"));
     expect(rep.expired).toContain(r.id);
   });

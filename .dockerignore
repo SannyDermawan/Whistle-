@@ -1,0 +1,8 @@
+node_modules
+.next
+data
+.env
+.env.*
+anchor/target
+anchor/keys
+.git

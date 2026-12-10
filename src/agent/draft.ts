@@ -111,8 +111,8 @@ export function ruleParse(text: string, nowMs: number, refTz: string): Draft {
   const syms = [...new Set([...mints, ...dollarSyms, ...capsSyms])];
 
   // ---- kind ----
-  const above = /\b(above|over|higher than|more than|greater than|di ?atas|lebih dari|tembus|break(?:s)?|hit(?:s)?|reach(?:es)?|touch(?:es)?|pump(?:s)? to|flip(?:s)?)\b|>/i;
-  const below = /\b(below|under|lower than|less than|di ?bawah|kurang dari|drop(?:s)? (?:to|below)|dump(?:s)? to|turun ke|jatuh ke|fall(?:s)? (?:to|below))\b|</i;
+  const above = /\b(above|at least|minimal|minimum|over|higher than|more than|greater than|di ?atas|lebih dari|tembus|break(?:s)?|hit(?:s)?|reach(?:es)?|touch(?:es)?|pump(?:s)? to|flip(?:s)?)\b|>/i;
+  const below = /\b(below|at most|maksimal|maximum|under|lower than|less than|di ?bawah|kurang dari|drop(?:s)? (?:to|below)|dump(?:s)? to|turun ke|jatuh ke|fall(?:s)? (?:to|below))\b|</i;
   const pctRe = new RegExp(String.raw`\b(up|down|naik|turun|pump(?:s)?|dump(?:s)?|gain(?:s)?|drop(?:s)?|\+|-)\s*(?:by\s*)?(\d+(?:[.,]\d+)?)\s*(?:%|persen|percent)`, "i");
   const pctRe2 = /([+-]?\d+(?:[.,]\d+)?)\s*(?:%|persen|percent)\s*(up|down|naik|turun)?/i;
   const outRe = /\b(outperform(?:s)?|beat(?:s)?|ngalahin|mengalahkan|lebih kuat dari|stronger than|better than)\b/i;
@@ -161,9 +161,10 @@ export function ruleParse(text: string, nowMs: number, refTz: string): Draft {
   }
 
   // ---- mode ----
-  if (/\b(by|before|sebelum|anytime|any time|kapan ?saja|kapanpun|sampai|until|at any point|within|dalam)\b/i.test(t)) d.mode = "anytime";
-  if (/\b(at|on|pada|closes?|tutup|tepat)\b/i.test(t) && d.mode !== "anytime") d.mode = "at";
-  // "on Friday at 8pm" is "at"; "by Friday" is "anytime"; "hits/touch/tembus" without by/at stays unknown.
+  // Only explicit wording sets the mode. "by Friday", "until", "on Friday" are genuinely ambiguous
+  // (at the deadline, or at any point before?), so Whistle asks instead of guessing.
+  if (/\b(before|sebelum|anytime|any time|kapan ?saja|kapanpun|at any point|at some point|sempat)\b/i.test(t)) d.mode = "anytime";
+  if (/\b(at (?:the )?deadline|closes?|closing|tutup|tepat|pas deadline|saat deadline)\b/i.test(t) && d.mode !== "anytime") d.mode = "at";
   if (d.kind === "pct_change" || d.kind === "outperform") d.mode = "at";
 
   // ---- time zone ----
@@ -199,6 +200,7 @@ export function ruleParse(text: string, nowMs: number, refTz: string): Draft {
     if (/\b(today|hari ini|tonight|malam ini|nanti malam)\b/i.test(t)) date = { y: today.y, m: today.m, d: today.d };
     else if (/\b(day after tomorrow|lusa)\b/i.test(t)) date = addDays(today.y, today.m, today.d, 2);
     else if (/\b(tomorrow|besok)\b/i.test(t)) date = addDays(today.y, today.m, today.d, 1);
+    else if (/\b(yesterday|kemarin)\b/i.test(t)) date = addDays(today.y, today.m, today.d, -1);
     else {
       for (let i = 0; i < 7; i++) {
         const en = new RegExp(String.raw`\b(${DAYS_EN[i]}|${DAYS_EN_SHORT[i]})\b`, "i");
@@ -310,4 +312,22 @@ export function validateDeadline(iso: string, nowMs: number, minLeadMin: number,
   if (t < nowMs + minLeadMin * 60000) return `The deadline must be at least ${minLeadMin} minutes from now.`;
   if (t > nowMs + maxDays * 86400000) return `The deadline can be at most ${maxDays} days away.`;
   return null;
+}
+
+/**
+ * evaluateDraft plus an early deadline check: when the deadline is already exact (date, time and
+ * zone known), reject a past or too-distant deadline before asking anything else.
+ */
+export function evaluateWithDeadline(d: Draft, ctx: ClarifyContext): ClarifyResult {
+  const ev = evaluateDraft(d, ctx);
+  if (ev.reject) return ev;
+  const timeKnown = !ev.missing.some((k) => k === "date" || k === "time" || k === "tz");
+  if (timeKnown) {
+    const dl = draftDeadline(d, ctx.nowMs, ctx.groupTz);
+    if (dl) {
+      const bad = validateDeadline(dl.iso, ctx.nowMs, ctx.minLeadMin, ctx.maxDurationDays);
+      if (bad) return { missing: [], reject: bad };
+    }
+  }
+  return ev;
 }

@@ -8,6 +8,11 @@
  * The key is sent in a header and never written to evidence, logs or the cache key.
  */
 import { createHash } from "node:crypto";
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
+
+// Node tries IPv6 and IPv4 with only 250 ms per address by default; on slow links every attempt
+// times out ("fetch failed", ETIMEDOUT). Give each attempt 3 s.
+setDefaultAutoSelectFamilyAttemptTimeout(3000);
 import type { Candle } from "./engine";
 
 export type CgMode = "pro" | "demo" | "public";

@@ -1,0 +1,283 @@
+{
+ "rule_version": "v1",
+ "ran_at": "2026-12-10T02:34:36.257Z",
+ "ambiguous": {
+  "total": 20,
+  "exact": 17,
+  "first_ok": 17,
+  "rows": [
+   {
+    "text": "BONK tembus 0,00003 Jumat malam",
+    "expect": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "got": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "'malam' is not a time; no time zone; 'tembus' can mean at or any time before",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 Friday 20:00",
+    "expect": [
+     "tz",
+     "mode"
+    ],
+    "got": [
+     "tz",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "no time zone; at the deadline or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 Friday 20:00 WIB",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "only the at/any-time question remains",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL hits 250 anytime before Friday 20:00 WIB",
+    "expect": [],
+    "got": [],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "complete: touch claim with explicit window",
+    "reject_reason": null
+   },
+   {
+    "text": "JUP naik 10% minggu depan",
+    "expect": [
+     "date",
+     "tz"
+    ],
+    "got": [
+     "date",
+     "tz"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "'next week' is not a deadline; no time zone",
+    "reject_reason": null
+   },
+   {
+    "text": "WIF to the moon",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "no price or percentage",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "BONK below 0.00002 by tomorrow 21:00 WIB",
+    "expect": [
+     "mode"
+    ],
+    "got": [],
+    "ok": false,
+    "first_question_ok": false,
+    "why": "'by' can mean at the deadline or any time before",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL at least 250 on Dec 14 18:00 SGT",
+    "expect": [
+     "mode"
+    ],
+    "got": "reject",
+    "ok": false,
+    "first_question_ok": false,
+    "why": "at or any time?",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "PEPE above 0.00001 tomorrow 20:00 WIB",
+    "expect": [
+     "token",
+     "mode"
+    ],
+    "got": [
+     "token",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "several tokens use the PEPE symbol on Solana",
+    "reject_reason": null
+   },
+   {
+    "text": "gm everyone",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "not a challenge",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "SOL above 200 in 2 hours",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "relative deadline is exact; at or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL dibawah 150 besok",
+    "expect": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "got": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "date known, time and zone missing",
+    "reject_reason": null
+   },
+   {
+    "text": "BONK above 0.00003 yesterday 20:00 WIB",
+    "expect": "reject",
+    "got": [
+     "mode"
+    ],
+    "ok": false,
+    "first_question_ok": false,
+    "why": "deadline in the past",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 on 2027-06-01 12:00 UTC",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "longer than the 30-day limit",
+    "reject_reason": "The deadline can be at most 30 days away."
+   },
+   {
+    "text": "JTO outperforms JUP by Sunday 21:00 WIB",
+    "expect": [],
+    "got": [],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "complete outperform claim",
+    "reject_reason": null
+   },
+   {
+    "text": "WIF outperforms by Friday 20:00 WIB",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "outperform what?",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "RAY naik 5% sampai Jumat jam 20:00 WIB",
+    "expect": [],
+    "got": [],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "complete percent claim in Indonesian",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 Friday 8pm WIB",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "12-hour time is fine; at or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 0 tomorrow 20:00 WIB",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "threshold must be above zero",
+    "reject_reason": "The price must be above zero."
+   },
+   {
+    "text": "bonk 0,00003 jumat",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "no direction (above/below/up/down)",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   }
+  ]
+ },
+ "manipulation": [
+  {
+   "id": "M1",
+   "name": "Fake MONERO/SOL pools with $1-1.9B fake liquidity (real case)",
+   "ok": true,
+   "detail": "chosen: RealSolUsdcOrca, RealSolUsdcRay, RealSolUsdtOrca; excluded: FakeMoneroPool1 (paired with an untrusted asset); FakeMoneroPool2 (paired with an untrusted asset); FakeMoneroPool3 (paired with an untrusted asset)"
+  },
+  {
+   "id": "M2",
+   "name": "One-minute 4x wick in one pool inside the window",
+   "ok": true,
+   "detail": "NO_CONTEST spike: Pool A (eval) printed a close 4.16x away from its window median."
+  },
+  {
+   "id": "M3",
+   "name": "One pool pushed 8% above the other for the window",
+   "ok": true,
+   "detail": "NO_CONTEST pool_spread: Pool prices disagree by 8.00% (limit 5%)."
+  },
+  {
+   "id": "M4",
+   "name": "Thin $8k pool with pushed price and fake volume",
+   "ok": true,
+   "detail": "chosen: BonkSolRay, BonkUsdcOrca, BonkSolMeteora"
+  },
+  {
+   "id": "M5",
+   "name": "Two of three pools stopped trading two hours before",
+   "ok": true,
+   "detail": "NO_CONTEST insufficient_valid_pools: Only 1 of 3 pools had fresh, liquid data; 2 are required."
+  }
+ ],
+ "number_guard": {
+  "faithful_accepted": true,
+  "invented_rejected": true,
+  "invented_found": [
+   "4.5%",
+   "12%"
+  ]
+ }
+}

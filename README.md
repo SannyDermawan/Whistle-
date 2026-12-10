@@ -1,0 +1,159 @@
+# Whistle
+
+**The AI referee for crypto price challenges in Telegram groups.** Whistle turns a loose sentence
+("BONK tembus 0,00003 Jumat malam") into exact rules, locks the rules hash on Solana, settles at the
+deadline from CoinGecko onchain data with a public proof page, and calls **no contest** when the data
+is not clean enough to be fair.
+
+Built for the CoinGecko x Superteam hackathon, track AI Agents, Long Tail.
+
+![Proof page](docs/screenshots/proof.png)
+
+## The story
+
+Every crypto group has the same argument every week. Andi says BONK breaks $0.00003 by Friday night;
+Budi says no. Friday comes, Andi posts a screenshot of a one-minute wick on a thin pool, Budi posts a
+different chart, and nobody agreed what "breaks" or "Friday night" meant. They need a referee who fixes
+the rules before the outcome is known and calls it from data both sides accept. Whistle is that
+referee. Full story and build log: [docs/STORY.md](docs/STORY.md).
+
+1. `/whistle BONK tembus 0,00003 Jumat malam` → Whistle asks at most three questions with buttons
+   (time, time zone, "at the deadline or any time before?") and resolves BONK to its mint.
+2. Someone taps **Take the other side** → pools are fixed, the rules are hashed and committed on Solana.
+3. Three minutes after the deadline the agent settles on its own, posts the verdict and a proof page.
+4. The losing side has 60 minutes to dispute; a second CoinGecko path can turn the verdict into no
+   contest, never flip it.
+
+Players use free weekly points. **No money changes hands between players.**
+
+## How the CoinGecko API is used
+
+All market data comes from CoinGecko. Every call is recorded in the challenge's evidence log
+(endpoint, parameters, time, HTTP status, SHA-256 of the response body) and shown on the proof page.
+
+| Step | Endpoint | Why |
+|---|---|---|
+| Symbol → mint | `/search`, `/coins/list?include_platform=true`, `/onchain/search/pools` | "BONK" is a ticker, not an asset. Listed coins with real liquidity win; look-alikes trigger a question. |
+| Pool choice at lock | `/onchain/networks/solana/tokens/{mint}/pools` | Candidate pools with liquidity, 24h volume and price |
+| Price sanity at lock | `/onchain/simple/networks/solana/token_price/{mint}` | Pools priced more than 5% away from this are rejected (fake pools) |
+| Settlement | `/onchain/networks/solana/pools/{pool}/ohlcv/minute?token={mint}&currency=usd` | One-minute closes for each locked pool around the deadline |
+| Dispute (second path) | `/coins/{id}/market_chart/range` (or onchain simple price for unlisted tokens) | An independent aggregated price to check the verdict against |
+
+Works with a Pro/Analyst key (`COINGECKO_PLAN=pro`), a Demo key, or keyless (public GeckoTerminal API,
+about 10 calls/min). The client throttles per plan, retries 429/5xx with backoff, and caches
+historical candles. Attribution ("Data by CoinGecko API") is on every verdict message and proof page.
+What we verified live, including where the brief's assumptions did not hold: [docs/RESEARCH.md](docs/RESEARCH.md).
+
+## How Solana is used
+
+An Anchor program stores, per challenge, the SHA-256 of the rules, the verdict and the final verdict,
+and enforces the referee's own rules on chain:
+
+- a verdict cannot be recorded before the deadline (`BeforeDeadline`) or twice (`AlreadyDecided`);
+- a final verdict can keep the outcome or make it no contest, never flip A to B (`OutcomeFlip`);
+- community contest escrow: the organizer funds a vault; it pays out only after the contest is final
+  (`NotFinal`) and never more than it holds (`InsufficientVault`).
+
+| | |
+|---|---|
+| Program ID | `D6qmdhsTekEzAXVdfaGjd2pKaBbz1NvPKWWN56unamKw` |
+| Explorer (devnet) | https://explorer.solana.com/address/D6qmdhsTekEzAXVdfaGjd2pKaBbz1NvPKWWN56unamKw?cluster=devnet |
+| Source | [anchor/programs/whistle/src/lib.rs](anchor/programs/whistle/src/lib.rs) |
+| Tests | 13 LiteSVM tests in Rust + 14-step end-to-end test through the TypeScript client on a local validator |
+
+> **Devnet status:** the program is built and passes all tests on a local validator. Deploying to
+> devnet needs about 3 devnet SOL in the deploy wallet; the public faucets were rate-limited or closed
+> to automated requests while building. Until it is deployed, the agent keeps running and retries the
+> chain writes every tick; the proof page shows them as pending.
+
+## Resolution rules v1
+
+Short version (full text: [docs/RULES.md](docs/RULES.md)):
+
+- **Price at T** = per pool, the median of the 5 one-minute closes before T (a minute without trades
+  carries the last close, at most 30 minutes old); then the median across up to 3 pools.
+- **Pools** are fixed at lock: paired with SOL/USDC/USDT, ≥ $50k liquidity, within 5% of CoinGecko's
+  aggregated price, highest 24h volume first.
+- **No contest** if fewer than 2 valid pools, pools disagree by more than 5%, a close in the window is
+  more than 3x the window median, or data is unavailable after 3 tries in 30 minutes.
+- **Equal is not above.** Kinds: above/below at the deadline, touch above/below any minute, % change,
+  outperform another token.
+- **Dispute** within 60 minutes: second CoinGecko path more than 5% away → no contest; never flipped.
+- The language model never decides. It may structure a message into a draft, and write the verdict
+  sentence, which is rejected if it contains a number not in the evidence.
+
+## Evaluation
+
+One command, offline and deterministic (fixtures are committed): `npm run eval`.
+Details, every case and every failure: [docs/EVAL.md](docs/EVAL.md).
+
+| Set | Result |
+|---|---|
+| 30 historical challenges on real CoinGecko data, labelled from an independent CoinGecko path | 28/30 agree; both misses are thresholds 0.5% from the price, where the two data paths differ by 0.7-0.8% |
+| 20 ambiguous sentences: does Whistle ask the right questions or refuse? | 17/20 on the first run, 20/20 after fixing the three failures it found |
+| 5 manipulation cases (fake pools, wick, pushed pool, thin pool, stale pools) | 5/5 handled |
+| Number guard: explanation with invented numbers | rejected |
+
+Plus 47 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
+
+## Business model
+
+Players never pay. Revenue comes from the people who run things (planned pricing, not billed during the hackathon):
+
+- **Community contests** ($49/contest): a project runs "guess the price" for its members; the prize
+  sits in the Solana escrow and pays out only after a final verdict.
+- **Resolution API and MCP** ($0.02/verdict, first 500/month free): apps and agents ask Whistle to
+  settle a price claim and get the verdict with evidence. `POST /api/resolve`, MCP tools `resolve`,
+  `get_verdict`, `rules`.
+- **Group Pro** ($9/month): seasons, admin point budgets, templates, exports.
+
+## Setup
+
+Requirements: Node.js 22.13+ (uses the built-in `node:sqlite`). For the program: Rust 1.89, Solana CLI
+and Anchor 1.2 (built under WSL here; see `scripts/program.sh`).
+
+```bash
+npm install
+cp .env.example .env        # fill in what you have; everything is optional except the bot token for Telegram
+npm test                    # unit + integration tests
+npm run eval                # evaluation report
+npm run dev                 # web on http://localhost:3000
+npm run agent               # scheduler loop + Telegram bot (if TELEGRAM_BOT_TOKEN is set)
+npm run mcp                 # MCP server on stdio
+npx tsx scripts/seed-demo.ts --final   # a settled demo challenge from real CoinGecko data
+```
+
+Production: `npm run build && npm start` runs the web server and the agent side by side.
+Telegram: create the bot with @BotFather, keep **privacy mode on** (Whistle only reads commands,
+mentions and button taps), add it to a group, then `/tz WIB` and `/whistle ...`.
+
+Privacy: Whistle stores only the Telegram user ID, username, and the challenge text.
+
+### Environment
+
+See [.env.example](.env.example). Secrets (bot token, CoinGecko key, LLM key, Solana secret key) are
+read from the environment only and never logged.
+
+## Repository map
+
+| Path | What |
+|---|---|
+| `src/core/` | Rules, terms, the deterministic engine, dispute check, number guard, CoinGecko client, pool selection |
+| `src/agent/` | State machine (draft → clarify → open → locked → decided → final), parser, LLM wrapper with budget, points, scheduler |
+| `src/bot/` | Telegram bot (grammY) and message cards |
+| `src/solana/` | Program client |
+| `src/mcp/` | MCP server |
+| `app/` | Next.js web: landing, proof page, leaderboard, status, docs, pricing, wallet link, API routes |
+| `anchor/` | Anchor program and tests |
+| `eval/` | Evaluation harness and fixtures |
+| `docs/` | Research notes, rules, story, evaluation |
+
+## Screenshots
+
+| Proof page (mobile) | Landing | Status |
+|---|---|---|
+| ![](docs/screenshots/proof-mobile.png) | ![](docs/screenshots/landing.png) | ![](docs/screenshots/status.png) |
+
+## License
+
+MIT

@@ -1,0 +1,673 @@
+{
+ "rule_version": "v1",
+ "ran_at": "2026-12-10T03:24:39.561Z",
+ "historical": {
+  "cases": 30,
+  "agree": 28,
+  "disagree": 2,
+  "no_contest": 0,
+  "buckets": {
+   "clear (±3%)": {
+    "n": 12,
+    "agree": 12,
+    "disagree": 0,
+    "nc": 0
+   },
+   "near (±0.5%)": {
+    "n": 12,
+    "agree": 10,
+    "disagree": 2,
+    "nc": 0
+   },
+   "far (10%)": {
+    "n": 6,
+    "agree": 6,
+    "disagree": 0,
+    "nc": 0
+   }
+  },
+  "rows": [
+   {
+    "id": "SOL-0",
+    "kind": "above_at",
+    "threshold": "63.67",
+    "offset_pct": 3,
+    "label_price": 61.8195413499647,
+    "engine_price": 61.906783960138405,
+    "gap_pct": 0.14112464807821354,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "SOL-1",
+    "kind": "below_at",
+    "threshold": "57.32",
+    "offset_pct": -3,
+    "label_price": 59.090078068739466,
+    "engine_price": 59.08732486422047,
+    "gap_pct": -0.004659334712323349,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "SOL-2",
+    "kind": "above_at",
+    "threshold": "59.87",
+    "offset_pct": 0.5,
+    "label_price": 59.571812261506096,
+    "engine_price": 59.74548552943758,
+    "gap_pct": 0.291535982100225,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "SOL-3",
+    "kind": "below_at",
+    "threshold": "58.61",
+    "offset_pct": -0.5,
+    "label_price": 58.90937084909611,
+    "engine_price": 59.00726227207123,
+    "gap_pct": 0.166172922175452,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "SOL-4",
+    "kind": "above_at",
+    "threshold": "59.51",
+    "offset_pct": 10,
+    "label_price": 54.09556191212074,
+    "engine_price": 54.131803089507166,
+    "gap_pct": 0.06699473321914444,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "BONK-0",
+    "kind": "below_at",
+    "threshold": "0.000001943",
+    "offset_pct": 3,
+    "label_price": 0.0000018861158392807376,
+    "engine_price": 0.0000018843432291693934,
+    "gap_pct": -0.09398203834713807,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "BONK-1",
+    "kind": "above_at",
+    "threshold": "0.000001842",
+    "offset_pct": -3,
+    "label_price": 0.0000018993931364454079,
+    "engine_price": 0.0000019009831852035795,
+    "gap_pct": 0.0837135149991781,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "BONK-2",
+    "kind": "below_at",
+    "threshold": "0.000002008",
+    "offset_pct": 0.5,
+    "label_price": 0.0000019984081297649452,
+    "engine_price": 0.0000020046977453414536,
+    "gap_pct": 0.3147312845073427,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "BONK-3",
+    "kind": "above_at",
+    "threshold": "0.000001872",
+    "offset_pct": -0.5,
+    "label_price": 0.000001881346425754657,
+    "engine_price": 0.0000018849481408476827,
+    "gap_pct": 0.19144348131317157,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "BONK-4",
+    "kind": "below_at",
+    "threshold": "0.000001796",
+    "offset_pct": 10,
+    "label_price": 0.000001632557076880011,
+    "engine_price": 0.0000016264491036958074,
+    "gap_pct": -0.3741353531036509,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "JUP-0",
+    "kind": "above_at",
+    "threshold": "0.2083",
+    "offset_pct": 3,
+    "label_price": 0.2022691157565889,
+    "engine_price": 0.20248765519689113,
+    "gap_pct": 0.10804389957645326,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "JUP-1",
+    "kind": "below_at",
+    "threshold": "0.1948",
+    "offset_pct": -3,
+    "label_price": 0.2007792918946002,
+    "engine_price": 0.2008808111178183,
+    "gap_pct": 0.050562596500936904,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "JUP-2",
+    "kind": "above_at",
+    "threshold": "0.2094",
+    "offset_pct": 0.5,
+    "label_price": 0.20838390982246613,
+    "engine_price": 0.20978943628110994,
+    "gap_pct": 0.6744889563888373,
+    "expected": "WIN_B",
+    "got": "WIN_A",
+    "result": "DISAGREE"
+   },
+   {
+    "id": "JUP-3",
+    "kind": "below_at",
+    "threshold": "0.2094",
+    "offset_pct": -0.5,
+    "label_price": 0.2104198821857426,
+    "engine_price": 0.2103566822579637,
+    "gap_pct": -0.030035150254055936,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "JUP-4",
+    "kind": "above_at",
+    "threshold": "0.2017",
+    "offset_pct": 10,
+    "label_price": 0.18339431582436422,
+    "engine_price": 0.1827966108962364,
+    "gap_pct": -0.3259124610493642,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "WIF-0",
+    "kind": "below_at",
+    "threshold": "0.1205",
+    "offset_pct": 3,
+    "label_price": 0.11701839317624431,
+    "engine_price": 0.11703994573376242,
+    "gap_pct": 0.01841809388516239,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "WIF-1",
+    "kind": "above_at",
+    "threshold": "0.1174",
+    "offset_pct": -3,
+    "label_price": 0.12107421014360095,
+    "engine_price": 0.12130724140308657,
+    "gap_pct": 0.19246977470200605,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "WIF-2",
+    "kind": "below_at",
+    "threshold": "0.1249",
+    "offset_pct": 0.5,
+    "label_price": 0.12423964387011913,
+    "engine_price": 0.12418017884673974,
+    "gap_pct": -0.047863163099175814,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "WIF-3",
+    "kind": "above_at",
+    "threshold": "0.1222",
+    "offset_pct": -0.5,
+    "label_price": 0.12276872643151401,
+    "engine_price": 0.12177003346849466,
+    "gap_pct": -0.8134750534994517,
+    "expected": "WIN_A",
+    "got": "WIN_B",
+    "result": "DISAGREE"
+   },
+   {
+    "id": "WIF-4",
+    "kind": "below_at",
+    "threshold": "0.1257",
+    "offset_pct": 10,
+    "label_price": 0.11423864217856992,
+    "engine_price": 0.11384095687601975,
+    "gap_pct": -0.3481180229090435,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "RAY-0",
+    "kind": "above_at",
+    "threshold": "1.246",
+    "offset_pct": 3,
+    "label_price": 1.2100617574046293,
+    "engine_price": 1.2065130605530567,
+    "gap_pct": -0.2932657634915995,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "RAY-1",
+    "kind": "below_at",
+    "threshold": "1.176",
+    "offset_pct": -3,
+    "label_price": 1.212547490276358,
+    "engine_price": 1.2126106648359516,
+    "gap_pct": 0.005210068892163095,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "RAY-2",
+    "kind": "above_at",
+    "threshold": "1.233",
+    "offset_pct": 0.5,
+    "label_price": 1.2270550381516327,
+    "engine_price": 1.2236831687836522,
+    "gap_pct": -0.27479365335231437,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "RAY-3",
+    "kind": "below_at",
+    "threshold": "1.251",
+    "offset_pct": -0.5,
+    "label_price": 1.2574752390841122,
+    "engine_price": 1.259139374924943,
+    "gap_pct": 0.13233945203111888,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "RAY-4",
+    "kind": "above_at",
+    "threshold": "1.206",
+    "offset_pct": 10,
+    "label_price": 1.096451488955401,
+    "engine_price": 1.096251507230742,
+    "gap_pct": -0.018238994307854337,
+    "expected": "WIN_B",
+    "got": "WIN_B",
+    "result": "agree"
+   },
+   {
+    "id": "PYTH-0",
+    "kind": "below_at",
+    "threshold": "0.04304",
+    "offset_pct": 3,
+    "label_price": 0.04178415191437811,
+    "engine_price": 0.0418966441460447,
+    "gap_pct": 0.2692222445895291,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "PYTH-1",
+    "kind": "above_at",
+    "threshold": "0.03942",
+    "offset_pct": -3,
+    "label_price": 0.04064406022926173,
+    "engine_price": 0.040783718687340376,
+    "gap_pct": 0.3436134512420047,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "PYTH-2",
+    "kind": "below_at",
+    "threshold": "0.04113",
+    "offset_pct": 0.5,
+    "label_price": 0.040924291122025155,
+    "engine_price": 0.041040380734251335,
+    "gap_pct": 0.2836692073175598,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "PYTH-3",
+    "kind": "above_at",
+    "threshold": "0.03984",
+    "offset_pct": -0.5,
+    "label_price": 0.04004468094554361,
+    "engine_price": 0.04012539699778789,
+    "gap_pct": 0.2015649777658233,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   },
+   {
+    "id": "PYTH-4",
+    "kind": "below_at",
+    "threshold": "0.04083",
+    "offset_pct": 10,
+    "label_price": 0.037114290339984396,
+    "engine_price": 0.037100323071479785,
+    "gap_pct": -0.03763312830897287,
+    "expected": "WIN_A",
+    "got": "WIN_A",
+    "result": "agree"
+   }
+  ]
+ },
+ "ambiguous": {
+  "total": 20,
+  "exact": 20,
+  "first_ok": 20,
+  "rows": [
+   {
+    "text": "BONK tembus 0,00003 Jumat malam",
+    "expect": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "got": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "'malam' is not a time; no time zone; 'tembus' can mean at or any time before",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 Friday 20:00",
+    "expect": [
+     "tz",
+     "mode"
+    ],
+    "got": [
+     "tz",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "no time zone; at the deadline or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 Friday 20:00 WIB",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "only the at/any-time question remains",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL hits 250 anytime before Friday 20:00 WIB",
+    "expect": [],
+    "got": [],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "complete: touch claim with explicit window",
+    "reject_reason": null
+   },
+   {
+    "text": "JUP naik 10% minggu depan",
+    "expect": [
+     "date",
+     "tz"
+    ],
+    "got": [
+     "date",
+     "tz"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "'next week' is not a deadline; no time zone",
+    "reject_reason": null
+   },
+   {
+    "text": "WIF to the moon",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "no price or percentage",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "BONK below 0.00002 by tomorrow 21:00 WIB",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "'by' can mean at the deadline or any time before",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL at least 250 on Dec 14 18:00 SGT",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "at or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "PEPE above 0.00001 tomorrow 20:00 WIB",
+    "expect": [
+     "token",
+     "mode"
+    ],
+    "got": [
+     "token",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "several tokens use the PEPE symbol on Solana",
+    "reject_reason": null
+   },
+   {
+    "text": "gm everyone",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "not a challenge",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "SOL above 200 in 2 hours",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "relative deadline is exact; at or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL dibawah 150 besok",
+    "expect": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "got": [
+     "time",
+     "tz",
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "date known, time and zone missing",
+    "reject_reason": null
+   },
+   {
+    "text": "BONK above 0.00003 yesterday 20:00 WIB",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "deadline in the past",
+    "reject_reason": "The deadline must be at least 10 minutes from now."
+   },
+   {
+    "text": "SOL above 200 on 2027-06-01 12:00 UTC",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "longer than the 30-day limit",
+    "reject_reason": "The deadline can be at most 30 days away."
+   },
+   {
+    "text": "JTO outperforms JUP by Sunday 21:00 WIB",
+    "expect": [],
+    "got": [],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "complete outperform claim",
+    "reject_reason": null
+   },
+   {
+    "text": "WIF outperforms by Friday 20:00 WIB",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "outperform what?",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   },
+   {
+    "text": "RAY naik 5% sampai Jumat jam 20:00 WIB",
+    "expect": [],
+    "got": [],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "complete percent claim in Indonesian",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 200 Friday 8pm WIB",
+    "expect": [
+     "mode"
+    ],
+    "got": [
+     "mode"
+    ],
+    "ok": true,
+    "first_question_ok": true,
+    "why": "12-hour time is fine; at or any time?",
+    "reject_reason": null
+   },
+   {
+    "text": "SOL above 0 tomorrow 20:00 WIB",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "threshold must be above zero",
+    "reject_reason": "The price must be above zero."
+   },
+   {
+    "text": "bonk 0,00003 jumat",
+    "expect": "reject",
+    "got": "reject",
+    "ok": true,
+    "first_question_ok": true,
+    "why": "no direction (above/below/up/down)",
+    "reject_reason": "I couldn't find a token and a price claim. Try: /whistle BONK above 0.00003 Friday 20:00 WIB"
+   }
+  ]
+ },
+ "manipulation": [
+  {
+   "id": "M1",
+   "name": "Fake MONERO/SOL pools with $1-1.9B fake liquidity (real case)",
+   "ok": true,
+   "detail": "chosen: RealSolUsdcOrca, RealSolUsdcRay, RealSolUsdtOrca; excluded: FakeMoneroPool1 (paired with an untrusted asset); FakeMoneroPool2 (paired with an untrusted asset); FakeMoneroPool3 (paired with an untrusted asset)"
+  },
+  {
+   "id": "M2",
+   "name": "One-minute 4x wick in one pool inside the window",
+   "ok": true,
+   "detail": "NO_CONTEST spike: Pool A (eval) printed a close 4.16x away from its window median."
+  },
+  {
+   "id": "M3",
+   "name": "One pool pushed 8% above the other for the window",
+   "ok": true,
+   "detail": "NO_CONTEST pool_spread: Pool prices disagree by 8.00% (limit 5%)."
+  },
+  {
+   "id": "M4",
+   "name": "Thin $8k pool with pushed price and fake volume",
+   "ok": true,
+   "detail": "chosen: BonkSolRay, BonkUsdcOrca, BonkSolMeteora"
+  },
+  {
+   "id": "M5",
+   "name": "Two of three pools stopped trading two hours before",
+   "ok": true,
+   "detail": "NO_CONTEST insufficient_valid_pools: Only 1 of 3 pools had fresh, liquid data; 2 are required."
+  }
+ ],
+ "number_guard": {
+  "faithful_accepted": true,
+  "invented_rejected": true,
+  "invented_found": [
+   "4.5%",
+   "12%"
+  ]
+ }
+}

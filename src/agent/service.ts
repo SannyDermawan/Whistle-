@@ -13,7 +13,7 @@ import { floorMinute, isoToSec, resolveTerms, type PoolSeries, type Verdict } fr
 import { checkDispute } from "../core/dispute";
 import { hashCanonical } from "../core/canonical";
 import { narrateDispute, narrateVerdict } from "../core/narrate";
-import { draftDeadline, evaluateDraft, ruleParse, validateDeadline, type Draft, type QuestionKey } from "./draft";
+import { draftDeadline, evaluateDraft, evaluateWithDeadline, ruleParse, validateDeadline, type Draft, type QuestionKey } from "./draft";
 import { llmExplain, llmParse } from "./llm";
 import { normalizeTz, pad, localDate, addDays, zonedToUtc } from "./time";
 import {
@@ -139,7 +139,7 @@ async function advance(id: string, chatId: string, st: ClarifyState, nowMs: numb
   tokenAmb = !st.token && !!st.token_options;
   otherAmb = d.kind === "outperform" && !st.other_token && !!st.other_token_options;
 
-  const ev = evaluateDraft(d, { ...baseCtx(nowMs, gtz), tokenAmbiguous: tokenAmb || otherAmb, tokenFound, otherTokenFound: otherFound });
+  const ev = evaluateWithDeadline(d, { ...baseCtx(nowMs, gtz), tokenAmbiguous: tokenAmb || otherAmb, tokenFound, otherTokenFound: otherFound });
   if (ev.reject) return reject(id, ev.reject);
   const missing = ev.missing;
   if (missing.length > 0) {
