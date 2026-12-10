@@ -3,7 +3,7 @@
  * challenge. Powers POST /api/resolve and the MCP server's `resolve` tool.
  */
 import { z } from "zod";
-import { db, nowIso } from "../db";
+import { nowIso, get, run } from "../db";
 import { findTokenCandidates, pickToken, selectPools, fetchSeries } from "../core/market";
 import { CURRENT_RULE_VERSION, getRules } from "../core/rules";
 import { DEFAULT_SOURCES, Kind, needsStart, termsHash, type Terms, type TokenRef } from "../core/terms";
@@ -139,11 +139,11 @@ export async function resolveRequest(req: ResolveRequest, nowMs = Date.now()): P
     caveat:
       "Pools are chosen with today's liquidity data, so a verdict for a long-past deadline can differ from one locked at the time. Bot challenges lock pools when the second side accepts.",
   };
-  db().prepare("INSERT INTO api_calls (verdict_id, request_json, verdict_json, created_at) VALUES (?,?,?,?)").run(verdictId, JSON.stringify(req), JSON.stringify(res), nowIso());
+  (await run("INSERT INTO api_calls (verdict_id, request_json, verdict_json, created_at) VALUES (?,?,?,?)", verdictId, JSON.stringify(req), JSON.stringify(res), nowIso()));
   return res;
 }
 
-export function getApiVerdict(verdictId: string): ResolveResponse | null {
-  const r = db().prepare("SELECT verdict_json FROM api_calls WHERE verdict_id = ? ORDER BY id DESC LIMIT 1").get(verdictId) as { verdict_json: string } | undefined;
+export async function getApiVerdict(verdictId: string): Promise<ResolveResponse | null> {
+  const r = (await get("SELECT verdict_json FROM api_calls WHERE verdict_id = ? ORDER BY id DESC LIMIT 1", verdictId)) as { verdict_json: string } | undefined;
   return r ? (JSON.parse(r.verdict_json) as ResolveResponse) : null;
 }

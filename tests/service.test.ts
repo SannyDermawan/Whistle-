@@ -28,13 +28,13 @@ describe("challenge lifecycle", () => {
     const r2 = await svc.answerQuestion(r1.id, andi, "mode", "at", now);
     expect(r2.kind).toBe("open");
     const id = r1.id;
-    let row = getChallenge(id)!;
+    let row = (await getChallenge(id))!;
     expect(row.deadline_utc).toBe("2026-12-11T13:00:00.000Z"); // Fri 20:00 WIB
 
-    expect(svc.setPoints(id, andi, 25).ok).toBe(true);
+    expect((await svc.setPoints(id, andi, 25)).ok).toBe(true);
     expect((await svc.accept(id, andi, now)).ok).toBe(false); // can't take own side
     expect((await svc.accept(id, budi, now)).ok).toBe(true);
-    row = getChallenge(id)!;
+    row = (await getChallenge(id))!;
     expect(row.status).toBe("LOCKED");
     expect(row.terms_hash).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.parse(row.terms_json!).pools.length).toBe(3);
@@ -44,12 +44,12 @@ describe("challenge lifecycle", () => {
     expect(rep.decided).toEqual([]);
     rep = await svc.tick(Date.parse("2026-12-11T13:04:00Z"));
     expect(rep.decided).toEqual([id]);
-    row = getChallenge(id)!;
+    row = (await getChallenge(id))!;
     expect(row.status).toBe("DECIDED");
     const v = JSON.parse(row.verdict_json!);
     expect(v.verdict.outcome).toBe("WIN_A");
     expect(v.explanation_source).toBe("template");
-    expect(getEvidence(id).some((e) => e.kind === "fetch")).toBe(true);
+    expect((await getEvidence(id)).some((e) => e.kind === "fetch")).toBe(true);
 
     // second tick is idempotent
     rep = await svc.tick(Date.parse("2026-12-11T13:05:00Z"));
@@ -58,10 +58,10 @@ describe("challenge lifecycle", () => {
     // dispute: only the loser
     expect((await svc.dispute(id, andi, Date.parse("2026-12-11T13:10:00Z"))).ok).toBe(false);
     expect((await svc.dispute(id, budi, Date.parse("2026-12-11T13:10:00Z"))).ok).toBe(true);
-    row = getChallenge(id)!;
+    row = (await getChallenge(id))!;
     expect(row.status).toBe("FINAL");
     expect(JSON.parse(row.final_json!).outcome).toBe("WIN_A"); // 1% apart -> upheld
-    const board = leaderboard("chat1");
+    const board = await leaderboard("chat1");
     expect(board.find((b) => b.tg_id === "100")?.points).toBe(25);
     expect(board.find((b) => b.tg_id === "200")?.points).toBe(-25);
   });
@@ -88,7 +88,7 @@ describe("challenge lifecycle", () => {
     expect(r.kind).toBe("open");
     await svc.accept(r.id, budi, now);
     await svc.tick(D * 1000 + 4 * 60000);
-    const v = JSON.parse(getChallenge(r.id)!.verdict_json!);
+    const v = JSON.parse((await getChallenge(r.id))!.verdict_json!);
     expect(v.verdict.outcome).toBe("NO_CONTEST");
     expect(v.verdict.no_contest.code).toBe("spike");
   });

@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const c = getContest(id);
+  const c = await getContest(id);
   return { title: c ? `Contest: ${c.title}` : "Contest" };
 }
 
@@ -22,10 +22,10 @@ const ORDER = ["AWAITING_FUNDS", "OPEN", "CLOSED", "DECIDED", "FINAL"];
 
 export default async function ContestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const c = getContest(id);
+  const c = await getContest(id);
   if (!c) notFound();
   const t = contestTerms(c);
-  const list = entries(id);
+  const list = await entries(id);
   const v = c.verdict_json ? (JSON.parse(c.verdict_json) as ContestVerdict) : null;
   const fin = c.final_json ? (JSON.parse(c.final_json) as { outcome: string }) : null;
   const prize = `${c.prize_lamports / LAMPORTS_PER_SOL} SOL`;
@@ -156,7 +156,7 @@ export default async function ContestPage({ params }: { params: Promise<{ id: st
               </div>
             )}
           </section>
-          <EvidenceLog steps={getEvidence(id)} />
+          <EvidenceLog steps={await getEvidence(id)} />
         </div>
       </div>
     </div>

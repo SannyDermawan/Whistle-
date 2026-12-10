@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { Bot, InlineKeyboard, type Context } from "grammy";
-import { db, logFailure, nowIso } from "../db";
+import { logFailure, nowIso, all, run } from "../db";
 import * as svc from "../agent/service";
 import { getChallenge, terms as rowTerms, upsertGroup, upsertUser, setGroupTz, outboxClaim, outboxRelease, updateChallenge, type ChallengeRow, type StoredVerdict, type StoredFinal } from "../agent/store";
 import { leaderboard, allowanceLeft, POINT_CHOICES } from "../agent/points";
@@ -59,7 +59,7 @@ async function presentOutcome(ctx: Context, out: svc.DraftOutcome | { kind: "ign
     if (ctx.callbackQuery) await ctx.answerCallbackQuery({ text: out.reason });
     return;
   }
-  const row = getChallenge(out.id);
+  const row = await getChallenge(out.id);
   const lang = langOf(row);
   let text: string;
   let kb: InlineKeyboard | undefined;
@@ -78,12 +78,12 @@ async function presentOutcome(ctx: Context, out: svc.DraftOutcome | { kind: "ign
     await ctx.answerCallbackQuery();
   } else {
     const m = await ctx.reply(text, { ...HTML, reply_markup: kb, reply_parameters: ctx.message ? { message_id: ctx.message.message_id, allow_sending_without_reply: true } : undefined });
-    if (out.kind !== "rejected") updateChallenge(out.id, { message_id: m.message_id });
+    if (out.kind !== "rejected") await updateChallenge(out.id, { message_id: m.message_id });
   }
 }
 
 async function refreshCard(ctx: Context, id: string): Promise<void> {
-  const row = getChallenge(id);
+  const row = await getChallenge(id);
   if (!row) return;
   const t = rowTerms(row);
   const lang = langOf(row);
@@ -100,12 +100,12 @@ async function refreshCard(ctx: Context, id: string): Promise<void> {
 
 export function createBot(token: string): Bot {
   const bot = new Bot(token);
-  let botUsername = "";
+  let botUsername = (process.env.TELEGRAM_BOT_USERNAME ?? "").replace(/^@/, "");
 
   bot.use(async (ctx, next) => {
     const p = party(ctx);
-    if (p) upsertUser(p.tg_id, p.username);
-    if (ctx.chat && ctx.chat.type !== "private") upsertGroup(String(ctx.chat.id), "title" in ctx.chat ? ctx.chat.title ?? null : null);
+    if (p) await upsertUser(p.tg_id, p.username);
+    if (ctx.chat && ctx.chat.type !== "private") await upsertGroup(String(ctx.chat.id), "title" in ctx.chat ? ctx.chat.title ?? null : null);
     await next();
   });
 
@@ -136,13 +136,13 @@ export function createBot(token: string): Bot {
       await ctx.reply("Usage: <code>/tz WIB</code> (WIB, WITA, WIT, UTC, SGT, or an IANA name like Asia/Jakarta)", HTML);
       return;
     }
-    setGroupTz(String(ctx.chat.id), tz);
+    await setGroupTz(String(ctx.chat.id), tz);
     await ctx.reply(`Time zone for this group: <b>${esc(TZ_LABEL[tz] ?? tz)}</b>`, HTML);
   });
 
   bot.command(["board", "leaderboard"], async (ctx) => {
     if (!ctx.chat) return;
-    const rows = leaderboard(String(ctx.chat.id), 10);
+    const rows = await leaderboard(String(ctx.chat.id), 10);
     const lines = rows.length
       ? rows.map(
           (r, i) =>
@@ -150,7 +150,7 @@ export function createBot(token: string): Bot {
         )
       : ["No settled challenges yet. Start one with /whistle."];
     const p = party(ctx);
-    const left = p ? allowanceLeft(p.tg_id, String(ctx.chat.id)) : null;
+    const left = p ? await allowanceLeft(p.tg_id, String(ctx.chat.id)) : null;
     const kb = isPublicUrl() ? new InlineKeyboard().url("Full board ↗", `${base()}/g/${ctx.chat.id}`) : undefined;
     await ctx.reply(`<b>WHISTLE · Leaderboard</b>\n\n${lines.join("\n")}${left !== null ? `\n\n<i>Your free points left this week: ${left}</i>` : ""}`, { ...HTML, reply_markup: kb });
   });
@@ -159,7 +159,7 @@ export function createBot(token: string): Bot {
     const p = party(ctx);
     if (!p) return;
     const nonce = randomBytes(12).toString("hex");
-    db().prepare("INSERT INTO wallet_nonces (nonce, tg_id, expires_at) VALUES (?,?,?)").run(nonce, p.tg_id, Date.now() + 15 * 60000);
+    (await run("INSERT INTO wallet_nonces (nonce, tg_id, expires_at) VALUES (?,?,?)", nonce, p.tg_id, Date.now() + 15 * 60000));
     const url = `${base()}/link?n=${nonce}`;
     const text = `Link a Solana wallet by signing a message (no transaction, no fee). Link valid 15 minutes.\n${isPublicUrl() ? "" : url}`;
     if (ctx.chat?.type !== "private") {
@@ -187,7 +187,7 @@ export function createBot(token: string): Bot {
     const p = party(ctx);
     if (!p) return;
     const [, action, id, arg] = ctx.match;
-    const row = getChallenge(id!);
+    const row = await getChallenge(id!);
     const lang = langOf(row);
     try {
       switch (action) {
@@ -197,13 +197,13 @@ export function createBot(token: string): Bot {
           return;
         }
         case "p": {
-          const r = svc.setPoints(id!, p, Number(arg));
+          const r = await svc.setPoints(id!, p, Number(arg));
           if (!r.ok) return void (await ctx.answerCallbackQuery({ text: r.reason }));
           await refreshCard(ctx, id!);
           return void (await ctx.answerCallbackQuery({ text: `${arg} points each side` }));
         }
         case "x": {
-          const r = svc.cancel(id!, p);
+          const r = await svc.cancel(id!, p);
           if (!r.ok) return void (await ctx.answerCallbackQuery({ text: r.reason }));
           if (row?.terms_json) await refreshCard(ctx, id!);
           else await ctx.editMessageText(lang === "id" ? "Dibatalkan." : "Cancelled.");
@@ -256,9 +256,7 @@ export function createBot(token: string): Bot {
  */
 export async function notify(bot: Bot): Promise<number> {
   const since = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
-  const rows = db()
-    .prepare("SELECT * FROM challenges WHERE status IN ('DECIDED','DISPUTED','FINAL','EXPIRED') AND updated_at > ? ORDER BY updated_at")
-    .all(since) as unknown as ChallengeRow[];
+  const rows = (await all("SELECT * FROM challenges WHERE status IN ('DECIDED','DISPUTED','FINAL','EXPIRED') AND updated_at > ? ORDER BY updated_at", since)) as unknown as ChallengeRow[];
   let sent = 0;
   for (const row of rows) {
     const t = rowTerms(row);
@@ -282,12 +280,12 @@ export async function notify(bot: Bot): Promise<number> {
       jobs.push(["final", () => bot.api.sendMessage(chatId, finalCard(row, t, f, lang), { ...HTML, ...reply, reply_markup: proofButton(new InlineKeyboard(), row.id, lang) })]);
     }
     for (const [kind, send] of jobs) {
-      if (!outboxClaim(row.id, kind)) continue;
+      if (!await outboxClaim(row.id, kind)) continue;
       try {
         await send();
         sent++;
       } catch (e) {
-        outboxRelease(row.id, kind);
+        await outboxRelease(row.id, kind);
         logFailure(`notify.${kind}`, row.id, e);
       }
     }

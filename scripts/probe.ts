@@ -1,9 +1,9 @@
 // Dev probe: token lookup + pool selection against the live API. Usage: npx tsx scripts/probe.ts BONK
-import { CoinGecko, sqliteCache } from "../src/core/coingecko";
+import { CoinGecko, sqlCache } from "../src/core/coingecko";
 import { findTokenCandidates, pickToken, selectPools } from "../src/core/market";
 import { getRules } from "../src/core/rules";
-import { db } from "../src/db";
-const cg = new CoinGecko({ cache: sqliteCache(db) });
+import { get, run } from "../src/db";
+const cg = new CoinGecko({ cache: sqlCache({ get, run }) });
 for (const sym of process.argv.slice(2)) {
   const { candidates } = await findTokenCandidates(cg, sym);
   console.log(sym, cg.label, candidates.slice(0, 5).map((c) => `${c.name}:${c.mint.slice(0, 6)}:${Math.round(c.liquidity_usd)}:${c.listed}`));

@@ -13,7 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import nacl from "tweetnacl";
 import { PublicKey, VersionedTransaction, type Connection, type Keypair } from "@solana/web3.js";
 import { cluster } from "../solana/client";
-import { db, nowIso } from "../db";
+import { nowIso, get, run, exec } from "../db";
 
 export const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const TOKEN_2022 = new PublicKey("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
@@ -177,13 +177,17 @@ export function verifyPayment(p: PaymentPayload, req: PaymentRequirements): Veri
 
 const inflight = new Map<string, number>();
 
-function ensureTable(): void {
-  db().exec("CREATE TABLE IF NOT EXISTS x402_payments (signature TEXT PRIMARY KEY, memo TEXT NOT NULL, payer TEXT NOT NULL, amount TEXT NOT NULL, asset TEXT NOT NULL, network TEXT NOT NULL, verdict_id TEXT, created_at TEXT NOT NULL)");
+let tableReady: Promise<void> | null = null;
+function ensureTable(): Promise<void> {
+  return (tableReady ??= exec("CREATE TABLE IF NOT EXISTS x402_payments (signature TEXT PRIMARY KEY, memo TEXT NOT NULL, payer TEXT NOT NULL, amount TEXT NOT NULL, asset TEXT NOT NULL, network TEXT NOT NULL, verdict_id TEXT, created_at TEXT NOT NULL)").catch((e) => {
+    tableReady = null;
+    throw e;
+  }));
 }
 
 /** Sign as fee payer and submit. Duplicate submissions are refused (scheme's recommended mitigation). */
 export async function settlePayment(conn: Connection, sponsor: Keypair, v: Extract<Verify, { isValid: true }>, req: PaymentRequirements): Promise<SettleResponse> {
-  ensureTable();
+  await ensureTable();
   const key = Buffer.from(v.tx.signatures[1]!).toString("hex");
   const now = Date.now();
   for (const [k, t] of inflight) if (now - t > 120_000) inflight.delete(k);
@@ -192,12 +196,12 @@ export async function settlePayment(conn: Connection, sponsor: Keypair, v: Extra
   v.tx.sign([sponsor]);
   const sig = Buffer.from(v.tx.signatures[0]!);
   const bs58sig = (await import("bs58")).default.encode(sig);
-  if (db().prepare("SELECT 1 FROM x402_payments WHERE signature = ?").get(bs58sig)) return { success: false, errorReason: "duplicate_settlement", transaction: bs58sig, network: req.network, payer: v.payer };
+  if ((await get("SELECT 1 FROM x402_payments WHERE signature = ?", bs58sig))) return { success: false, errorReason: "duplicate_settlement", transaction: bs58sig, network: req.network, payer: v.payer };
   try {
     const s = await conn.sendRawTransaction(v.tx.serialize(), { skipPreflight: false, preflightCommitment: "confirmed" });
     const r = await conn.confirmTransaction(s, "confirmed");
     if (r.value.err) return { success: false, errorReason: "transaction_failed", transaction: s, network: req.network, payer: v.payer };
-    db().prepare("INSERT INTO x402_payments (signature, memo, payer, amount, asset, network, created_at) VALUES (?,?,?,?,?,?,?)").run(s, req.extra.memo ?? "", v.payer, req.amount, req.asset, req.network, nowIso());
+    (await run("INSERT INTO x402_payments (signature, memo, payer, amount, asset, network, created_at) VALUES (?,?,?,?,?,?,?)", s, req.extra.memo ?? "", v.payer, req.amount, req.asset, req.network, nowIso()));
     return { success: true, transaction: s, network: req.network, payer: v.payer };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -205,21 +209,21 @@ export async function settlePayment(conn: Connection, sponsor: Keypair, v: Extra
   }
 }
 
-export function markPaidVerdict(signature: string, verdictId: string): void {
-  ensureTable();
-  db().prepare("UPDATE x402_payments SET verdict_id = ? WHERE signature = ?").run(verdictId, signature);
+export async function markPaidVerdict(signature: string, verdictId: string): Promise<void> {
+  await ensureTable();
+  (await run("UPDATE x402_payments SET verdict_id = ? WHERE signature = ?", verdictId, signature));
 }
 
 /** A settled payment whose verdict was never delivered (resolution failed after settling). */
-export function unusedCredit(memo: string): string | null {
-  ensureTable();
-  const r = db().prepare("SELECT signature FROM x402_payments WHERE memo = ? AND verdict_id IS NULL ORDER BY created_at LIMIT 1").get(memo) as { signature: string } | undefined;
+export async function unusedCredit(memo: string): Promise<string | null> {
+  await ensureTable();
+  const r = (await get("SELECT signature FROM x402_payments WHERE memo = ? AND verdict_id IS NULL ORDER BY created_at LIMIT 1", memo)) as { signature: string } | undefined;
   return r?.signature ?? null;
 }
 
-export function paymentStats(): { count: number; amount: string } {
-  ensureTable();
-  const r = db().prepare("SELECT COUNT(*) n, COALESCE(SUM(CAST(amount AS INTEGER)),0) a FROM x402_payments").get() as { n: number; a: number };
+export async function paymentStats(): Promise<{ count: number; amount: string }> {
+  await ensureTable();
+  const r = (await get("SELECT COUNT(*) n, COALESCE(SUM(CAST(amount AS INTEGER)),0) a FROM x402_payments")) as { n: number; a: number };
   return { count: Number(r.n), amount: String(r.a) };
 }
 

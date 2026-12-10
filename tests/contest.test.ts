@@ -4,7 +4,7 @@ process.env.WHISTLE_DB = ":memory:";
 import { CoinGecko } from "../src/core/coingecko";
 import * as svc from "../src/agent/service";
 import * as k from "../src/agent/contest";
-import { db } from "../src/db";
+import { run } from "../src/db";
 import { fakeFetch } from "./fake-cg";
 
 const org = { tg_id: "1", username: "organizer" };
@@ -44,26 +44,26 @@ describe("community contest lifecycle", () => {
     const r = await k.createContest("g1", org, "BONK Friday 20:00 WIB prize 0,5 SOL", now);
     expect(r.ok).toBe(true);
     const id = (r as { id: string }).id;
-    let c = k.getContest(id)!;
+    let c = (await k.getContest(id))!;
     expect(c.status).toBe("AWAITING_FUNDS");
     expect(c.prize_lamports).toBe(500_000_000);
     expect(c.deadline_utc).toBe("2026-12-11T13:00:00.000Z");
     expect(c.entries_close_utc).toBe("2026-12-11T12:00:00.000Z");
     // entries are refused until the escrow is funded
-    expect(k.enter(id, users[0]!, "0.00003", W, now).ok).toBe(false);
-    db().prepare("UPDATE contests SET status = 'OPEN', organizer_wallet = ? WHERE id = ?").run(W, id);
-    expect(k.enter(id, users[0]!, "0.000030", W, now + 1000).ok).toBe(true);
-    expect(k.enter(id, users[1]!, "0,0000312", W, now + 2000).ok).toBe(true);
-    expect(k.enter(id, users[2]!, "0.0000350", W, now + 3000).ok).toBe(true);
-    expect(k.enter(id, users[0]!, "0.0000311", W, now + 4000).reason).toMatch(/already/);
-    expect(k.enter(id, { tg_id: "99", username: null }, "0.0000311", null, now).reason).toMatch(/wallet/);
-    expect(k.enter(id, org, "0.0000311", W, now).ok).toBe(false);
+    expect((await k.enter(id, users[0]!, "0.00003", W, now)).ok).toBe(false);
+    await run("UPDATE contests SET status = 'OPEN', organizer_wallet = ? WHERE id = ?", W, id);
+    expect((await k.enter(id, users[0]!, "0.000030", W, now + 1000)).ok).toBe(true);
+    expect((await k.enter(id, users[1]!, "0,0000312", W, now + 2000)).ok).toBe(true);
+    expect((await k.enter(id, users[2]!, "0.0000350", W, now + 3000)).ok).toBe(true);
+    expect((await k.enter(id, users[0]!, "0.0000311", W, now + 4000)).reason).toMatch(/already/);
+    expect((await k.enter(id, { tg_id: "99", username: null }, "0.0000311", null, now)).reason).toMatch(/wallet/);
+    expect((await k.enter(id, org, "0.0000311", W, now)).ok).toBe(false);
 
     const D = Date.parse(c.deadline_utc);
     await k.contestTick(D - 30 * 60000); // entries closed
-    expect(k.getContest(id)!.status).toBe("CLOSED");
+    expect((await k.getContest(id))!.status).toBe("CLOSED");
     await k.contestTick(D + 4 * 60000); // settled
-    c = k.getContest(id)!;
+    c = (await k.getContest(id))!;
     expect(c.status).toBe("DECIDED");
     const v = JSON.parse(c.verdict_json!) as k.ContestVerdict;
     expect(v.outcome).toBe("WINNER");
@@ -71,9 +71,9 @@ describe("community contest lifecycle", () => {
     expect(v.price).toBeCloseTo(0.0000311, 10);
     // still inside the dispute window
     await k.contestTick(D + 30 * 60000);
-    expect(k.getContest(id)!.status).toBe("DECIDED");
+    expect((await k.getContest(id))!.status).toBe("DECIDED");
     await k.contestTick(D + 70 * 60000);
-    c = k.getContest(id)!;
+    c = (await k.getContest(id))!;
     expect(c.status).toBe("FINAL");
     expect(JSON.parse(c.final_json!).outcome).toBe("PAY_WINNER");
   });
@@ -81,12 +81,12 @@ describe("community contest lifecycle", () => {
   it("refunds the organizer when nobody enters", async () => {
     const r = await k.createContest("g2", org, "BONK Friday 20:00 WIB prize 0.1 SOL", now);
     const id = (r as { id: string }).id;
-    db().prepare("UPDATE contests SET status = 'OPEN', organizer_wallet = ? WHERE id = ?").run(W, id);
-    const D = Date.parse(k.getContest(id)!.deadline_utc);
+    await run("UPDATE contests SET status = 'OPEN', organizer_wallet = ? WHERE id = ?", W, id);
+    const D = Date.parse((await k.getContest(id))!.deadline_utc);
     await k.contestTick(D - 30 * 60000);
     await k.contestTick(D + 4 * 60000);
     await k.contestTick(D + 5 * 60000);
-    const c = k.getContest(id)!;
+    const c = (await k.getContest(id))!;
     expect(c.status).toBe("FINAL");
     expect(JSON.parse(c.final_json!).outcome).toBe("REFUND");
   });

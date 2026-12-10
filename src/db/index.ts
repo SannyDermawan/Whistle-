@@ -1,14 +1,14 @@
 /**
- * SQLite storage (node:sqlite, built into Node >= 22.13). One file shared by the agent and the web app.
+ * Storage. libSQL (SQLite-compatible): a local file in development, Turso in hosted deploys.
+ * Set TURSO_DATABASE_URL (+ TURSO_AUTH_TOKEN) to use Turso; otherwise WHISTLE_DB (default data/whistle.db).
  * Privacy: only Telegram IDs, usernames and challenge text are stored. No other chat content.
  */
-import { DatabaseSync } from "node:sqlite";
+import "../net";
+import { createClient, type Client, type InValue } from "@libsql/client";
 import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 
 const SCHEMA = `
-PRAGMA journal_mode = WAL;
-PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS users (
   tg_id TEXT PRIMARY KEY,
   username TEXT,
@@ -153,24 +153,69 @@ CREATE TABLE IF NOT EXISTS api_calls (
 );
 `;
 
-type G = typeof globalThis & { __whistleDb?: DatabaseSync };
+type G = typeof globalThis & { __whistleDb?: Promise<Client> };
+export type Arg = InValue | undefined;
 
 export function dbPath(): string {
-  const p = process.env.WHISTLE_DB ?? "data/whistle.db";
-  return p === ":memory:" ? p : resolve(p);
+  // Relative paths resolve against the working directory (kept relative so the build does not trace the project).
+  return process.env.WHISTLE_DB ?? "data/whistle.db";
 }
 
-export function db(): DatabaseSync {
-  const g = globalThis as G;
-  if (!g.__whistleDb) {
-    const p = dbPath();
-    if (p !== ":memory:") mkdirSync(dirname(p), { recursive: true });
-    const d = new DatabaseSync(p);
-    d.exec(SCHEMA);
-    migrate(d);
-    g.__whistleDb = d;
+export function dbUrl(): string {
+  if (process.env.TURSO_DATABASE_URL) return process.env.TURSO_DATABASE_URL;
+  const p = dbPath();
+  return p === ":memory:" ? "file::memory:" : "file:" + p.replace(/\\/g, "/");
+}
+
+async function open(): Promise<Client> {
+  const url = dbUrl();
+  const local = url.startsWith("file:");
+  if (local && url !== "file::memory:") mkdirSync(/* turbopackIgnore: true */ dirname(url.slice(5)), { recursive: true });
+  const c = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN, intMode: "number" });
+  if (local && url !== "file::memory:") {
+    await c.execute("PRAGMA journal_mode = WAL");
+    await c.execute("PRAGMA busy_timeout = 5000");
   }
+  await c.executeMultiple(SCHEMA);
+  await migrate(c);
+  return c;
+}
+
+export function client(): Promise<Client> {
+  const g = globalThis as G;
+  if (!g.__whistleDb) g.__whistleDb = open().catch((e) => {
+    g.__whistleDb = undefined;
+    throw e;
+  });
   return g.__whistleDb;
+}
+
+/** Close and forget the shared client (tests). */
+export async function resetDb(): Promise<void> {
+  const g = globalThis as G;
+  const p = g.__whistleDb;
+  g.__whistleDb = undefined;
+  if (p) (await p.catch(() => null))?.close();
+}
+
+const clean = (args: Arg[]): InValue[] => args.map((a) => (a === undefined ? null : a));
+
+export async function all<T = Record<string, unknown>>(sql: string, ...args: Arg[]): Promise<T[]> {
+  const rs = await (await client()).execute({ sql, args: clean(args) });
+  return rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])) as T);
+}
+
+export async function get<T = Record<string, unknown>>(sql: string, ...args: Arg[]): Promise<T | undefined> {
+  return (await all<T>(sql, ...args))[0];
+}
+
+export async function run(sql: string, ...args: Arg[]): Promise<{ changes: number; lastId: number | null }> {
+  const rs = await (await client()).execute({ sql, args: clean(args) });
+  return { changes: rs.rowsAffected, lastId: rs.lastInsertRowid == null ? null : Number(rs.lastInsertRowid) };
+}
+
+export async function exec(sql: string): Promise<void> {
+  await (await client()).executeMultiple(sql);
 }
 
 /** Additive column migrations for databases created by older builds. */
@@ -189,10 +234,11 @@ const COLUMNS: Array<[string, string, string]> = [
   ["contests", "updated_at", "TEXT"],
 ];
 
-function migrate(d: DatabaseSync): void {
+async function migrate(c: Client): Promise<void> {
   for (const [table, col, type] of COLUMNS) {
-    const cols = d.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-    if (!cols.some((c) => c.name === col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+    const rs = await c.execute(`PRAGMA table_info(${table})`);
+    const names = rs.rows.map((r) => String(r[rs.columns.indexOf("name")]));
+    if (!names.includes(col)) await c.execute(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
   }
 }
 
@@ -200,10 +246,10 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function logFailure(scope: string, ref: string | null, err: unknown): void {
+export async function logFailure(scope: string, ref: string | null, err: unknown): Promise<void> {
   const message = err instanceof Error ? err.message : String(err);
   try {
-    db().prepare("INSERT INTO failures (scope, ref, message, created_at) VALUES (?,?,?,?)").run(scope, ref, message.slice(0, 500), nowIso());
+    await run("INSERT INTO failures (scope, ref, message, created_at) VALUES (?,?,?,?)", scope, ref, message.slice(0, 500), nowIso());
   } catch {
     /* never throw from the failure logger */
   }

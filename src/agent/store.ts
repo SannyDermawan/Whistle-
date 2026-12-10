@@ -1,6 +1,6 @@
 /** Typed access to challenge rows, evidence and the outbox. */
 import { randomBytes } from "node:crypto";
-import { db, nowIso } from "../db";
+import { all, get, run, nowIso, type Arg } from "../db";
 import type { Draft } from "./draft";
 import type { Terms, TokenRef } from "../core/terms";
 import type { TokenCandidate } from "../core/market";
@@ -74,27 +74,30 @@ export function newId(): string {
   return (t + randomBytes(5).toString("hex")).slice(0, 16);
 }
 
-export function getChallenge(id: string): ChallengeRow | undefined {
-  return db().prepare("SELECT * FROM challenges WHERE id = ?").get(id) as ChallengeRow | undefined;
+export async function getChallenge(id: string): Promise<ChallengeRow | undefined> {
+  return get<ChallengeRow>("SELECT * FROM challenges WHERE id = ?", id);
 }
 
-export function updateChallenge(id: string, fields: Partial<ChallengeRow>): void {
+export async function updateChallenge(id: string, fields: Partial<ChallengeRow>): Promise<void> {
   const keys = Object.keys(fields);
   if (!keys.length) return;
   const sets = keys.map((k) => `${k} = ?`).join(", ");
-  db()
-    .prepare(`UPDATE challenges SET ${sets}, updated_at = ? WHERE id = ?`)
-    .run(...keys.map((k) => (fields as Record<string, unknown>)[k] as never), nowIso(), id);
+  await run(`UPDATE challenges SET ${sets}, updated_at = ? WHERE id = ?`, ...keys.map((k) => (fields as Record<string, Arg>)[k]), nowIso(), id);
 }
 
 /** Atomic status transition: only succeeds if the row is still in `from`. */
-export function transition(id: string, from: Status[], to: Status, fields: Partial<ChallengeRow> = {}): boolean {
+export async function transition(id: string, from: Status[], to: Status, fields: Partial<ChallengeRow> = {}): Promise<boolean> {
   const keys = Object.keys(fields);
   const sets = ["status = ?", ...keys.map((k) => `${k} = ?`), "updated_at = ?"].join(", ");
-  const res = db()
-    .prepare(`UPDATE challenges SET ${sets} WHERE id = ? AND status IN (${from.map(() => "?").join(",")})`)
-    .run(to, ...keys.map((k) => (fields as Record<string, unknown>)[k] as never), nowIso(), id, ...from);
-  return Number(res.changes) === 1;
+  const res = await run(
+    `UPDATE challenges SET ${sets} WHERE id = ? AND status IN (${from.map(() => "?").join(",")})`,
+    to,
+    ...keys.map((k) => (fields as Record<string, Arg>)[k]),
+    nowIso(),
+    id,
+    ...from,
+  );
+  return res.changes === 1;
 }
 
 export function terms(row: ChallengeRow): Terms | null {
@@ -121,62 +124,56 @@ export interface EvidenceStep {
   detail?: string;
 }
 
-export function addEvidence(challengeId: string, phase: string, step: Omit<EvidenceStep, "t"> & { t?: string }): void {
-  const d = db();
-  const row = d.prepare("SELECT COALESCE(MAX(seq),0) AS m FROM evidence WHERE challenge_id = ?").get(challengeId) as { m: number };
-  d.prepare("INSERT INTO evidence (challenge_id, seq, phase, step_json, created_at) VALUES (?,?,?,?,?)").run(
+export async function addEvidence(challengeId: string, phase: string, step: Omit<EvidenceStep, "t"> & { t?: string }): Promise<void> {
+  // seq is computed inside the INSERT so concurrent writers cannot pick the same number twice.
+  await run(
+    "INSERT INTO evidence (challenge_id, seq, phase, step_json, created_at) SELECT ?, COALESCE(MAX(seq),0)+1, ?, ?, ? FROM evidence WHERE challenge_id = ?",
     challengeId,
-    row.m + 1,
     phase,
     JSON.stringify({ t: step.t ?? nowIso(), ...step }),
     nowIso(),
+    challengeId,
   );
 }
 
-export function getEvidence(challengeId: string): Array<EvidenceStep & { seq: number; phase: string }> {
-  const rows = db().prepare("SELECT seq, phase, step_json FROM evidence WHERE challenge_id = ? ORDER BY seq").all(challengeId) as Array<{
-    seq: number;
-    phase: string;
-    step_json: string;
-  }>;
+export async function getEvidence(challengeId: string): Promise<Array<EvidenceStep & { seq: number; phase: string }>> {
+  const rows = await all<{ seq: number; phase: string; step_json: string }>(
+    "SELECT seq, phase, step_json FROM evidence WHERE challenge_id = ? ORDER BY seq",
+    challengeId,
+  );
   return rows.map((r) => ({ seq: r.seq, phase: r.phase, ...(JSON.parse(r.step_json) as EvidenceStep) }));
 }
 
 // ---------- users / groups ----------
 
-export function upsertUser(tgId: string, username: string | null): void {
-  db()
-    .prepare("INSERT INTO users (tg_id, username, created_at) VALUES (?,?,?) ON CONFLICT(tg_id) DO UPDATE SET username = excluded.username")
-    .run(tgId, username, nowIso());
+export async function upsertUser(tgId: string, username: string | null): Promise<void> {
+  await run("INSERT INTO users (tg_id, username, created_at) VALUES (?,?,?) ON CONFLICT(tg_id) DO UPDATE SET username = excluded.username", tgId, username, nowIso());
 }
 
-export function getUser(tgId: string): { tg_id: string; username: string | null; wallet: string | null; lang: string | null } | undefined {
-  return db().prepare("SELECT tg_id, username, wallet, lang FROM users WHERE tg_id = ?").get(tgId) as never;
+export async function getUser(tgId: string): Promise<{ tg_id: string; username: string | null; wallet: string | null; lang: string | null } | undefined> {
+  return get("SELECT tg_id, username, wallet, lang FROM users WHERE tg_id = ?", tgId);
 }
 
-export function upsertGroup(chatId: string, title: string | null): void {
-  db()
-    .prepare("INSERT INTO groups (chat_id, title, created_at) VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title")
-    .run(chatId, title, nowIso());
+export async function upsertGroup(chatId: string, title: string | null): Promise<void> {
+  await run("INSERT INTO groups (chat_id, title, created_at) VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title", chatId, title, nowIso());
 }
 
-export function groupTz(chatId: string): string | null {
-  const r = db().prepare("SELECT tz FROM groups WHERE chat_id = ?").get(chatId) as { tz: string | null } | undefined;
+export async function groupTz(chatId: string): Promise<string | null> {
+  const r = await get<{ tz: string | null }>("SELECT tz FROM groups WHERE chat_id = ?", chatId);
   return r?.tz ?? null;
 }
 
-export function setGroupTz(chatId: string, tz: string): void {
-  db().prepare("UPDATE groups SET tz = ? WHERE chat_id = ?").run(tz, chatId);
+export async function setGroupTz(chatId: string, tz: string): Promise<void> {
+  await run("UPDATE groups SET tz = ? WHERE chat_id = ?", tz, chatId);
 }
 
 // ---------- outbox (idempotent notifications) ----------
 
-export function outboxClaim(challengeId: string, kind: string): boolean {
-  db().exec("CREATE TABLE IF NOT EXISTS outbox (challenge_id TEXT NOT NULL, kind TEXT NOT NULL, sent_at TEXT, PRIMARY KEY (challenge_id, kind))");
-  const r = db().prepare("INSERT OR IGNORE INTO outbox (challenge_id, kind, sent_at) VALUES (?,?,?)").run(challengeId, kind, nowIso());
-  return Number(r.changes) === 1;
+export async function outboxClaim(challengeId: string, kind: string): Promise<boolean> {
+  const r = await run("INSERT OR IGNORE INTO outbox (challenge_id, kind, sent_at) VALUES (?,?,?)", challengeId, kind, nowIso());
+  return r.changes === 1;
 }
 
-export function outboxRelease(challengeId: string, kind: string): void {
-  db().prepare("DELETE FROM outbox WHERE challenge_id = ? AND kind = ?").run(challengeId, kind);
+export async function outboxRelease(challengeId: string, kind: string): Promise<void> {
+  await run("DELETE FROM outbox WHERE challenge_id = ? AND kind = ?", challengeId, kind);
 }

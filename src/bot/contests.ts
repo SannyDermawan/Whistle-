@@ -1,7 +1,7 @@
 /** Telegram side of community contests: /contest, /guess, dispute button, notifications. */
 import { InlineKeyboard, type Bot, type Context } from "grammy";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
-import { db, logFailure } from "../db";
+import { logFailure, all } from "../db";
 import * as k from "../agent/contest";
 import { getUser, outboxClaim, outboxRelease } from "../agent/store";
 import { explorerTx } from "../solana/client";
@@ -21,9 +21,9 @@ function linkText(id: string): string {
   return isPublicUrl() ? "" : `\n${contestUrl(id)}`;
 }
 
-export function contestCard(c: k.ContestRow): string {
+export async function contestCard(c: k.ContestRow): Promise<string> {
   const t = k.contestTerms(c);
-  const n = k.entries(c.id).length;
+  const n = (await k.entries(c.id)).length;
   return [
     `<b>WHISTLE · Community contest</b>  <code>#${c.id.slice(-6)}</code>`,
     "",
@@ -56,19 +56,19 @@ export function registerContests(bot: Bot): void {
     await ctx.replyWithChatAction("typing");
     const r = await k.createContest(String(ctx.chat.id), { tg_id: String(ctx.from.id), username: ctx.from.username ?? null }, ctx.match);
     if (!r.ok) return void (await ctx.reply(esc(r.reason), HTML));
-    const c = k.getContest(r.id)!;
+    const c = (await k.getContest(r.id))!;
     await ctx.reply(
-      `${contestCard(c)}\n\n<b>Next:</b> the organizer funds the prize from their own wallet. Entries open once the escrow holds it.${linkText(r.id)}`,
+      `${await contestCard(c)}\n\n<b>Next:</b> the organizer funds the prize from their own wallet. Entries open once the escrow holds it.${linkText(r.id)}`,
       { ...HTML, reply_markup: linkKb(r.id, "Fund the prize ↗") },
     );
   });
 
   bot.command("guess", async (ctx) => {
     if (!ctx.chat || !ctx.from) return;
-    const c = k.latestOpenContest(String(ctx.chat.id));
+    const c = await k.latestOpenContest(String(ctx.chat.id));
     if (!c) return void (await ctx.reply("No open contest in this group."));
-    const wallet = getUser(String(ctx.from.id))?.wallet ?? null;
-    const r = k.enter(c.id, { tg_id: String(ctx.from.id), username: ctx.from.username ?? null }, ctx.match.trim(), wallet);
+    const wallet = (await getUser(String(ctx.from.id)))?.wallet ?? null;
+    const r = await k.enter(c.id, { tg_id: String(ctx.from.id), username: ctx.from.username ?? null }, ctx.match.trim(), wallet);
     await ctx.reply(r.ok ? `Entered: <b>${esc(ctx.match.trim())}</b> for ${esc(c.title)}. Good luck.` : esc(r.reason ?? "Not accepted."), {
       ...HTML,
       reply_parameters: { message_id: ctx.message!.message_id, allow_sending_without_reply: true },
@@ -86,16 +86,16 @@ export function registerContests(bot: Bot): void {
 /** Restart-safe contest notifications, same outbox as challenges. */
 export async function notifyContests(bot: Bot): Promise<number> {
   const since = new Date(Date.now() - 48 * 3600e3).toISOString();
-  const rows = db().prepare("SELECT * FROM contests WHERE status IN ('OPEN','CLOSED','DECIDED','DISPUTED','FINAL','EXPIRED') AND updated_at > ?").all(since) as unknown as k.ContestRow[];
+  const rows = (await all("SELECT * FROM contests WHERE status IN ('OPEN','CLOSED','DECIDED','DISPUTED','FINAL','EXPIRED') AND updated_at > ?", since)) as unknown as k.ContestRow[];
   let sent = 0;
   for (const c of rows) {
     const chat = Number(c.chat_id);
     if (!Number.isFinite(chat)) continue;
     const jobs: Array<[string, () => Promise<unknown>]> = [];
-    if (c.status !== "EXPIRED") jobs.push(["c_open", () => bot.api.sendMessage(chat, `${contestCard(c)}\n\n<b>Entries are open.</b> The prize is in escrow.${linkText(c.id)}`, { ...HTML, reply_markup: linkKb(c.id, "Contest page ↗") })]);
+    if (c.status !== "EXPIRED") jobs.push(["c_open", async () => bot.api.sendMessage(chat, `${await contestCard(c)}\n\n<b>Entries are open.</b> The prize is in escrow.${linkText(c.id)}`, { ...HTML, reply_markup: linkKb(c.id, "Contest page ↗") })]);
     if (c.status === "EXPIRED") jobs.push(["c_expired", () => bot.api.sendMessage(chat, `Contest ${esc(c.title)} was never funded and has expired.`, HTML)]);
     if (["CLOSED", "DECIDED", "DISPUTED", "FINAL"].includes(c.status)) {
-      jobs.push(["c_closed", () => bot.api.sendMessage(chat, `Entries closed for <b>${esc(c.title)}</b>: ${k.entries(c.id).length} guesses. Result about 3 minutes after the deadline.`, HTML)]);
+      jobs.push(["c_closed", async () => bot.api.sendMessage(chat, `Entries closed for <b>${esc(c.title)}</b>: ${(await k.entries(c.id)).length} guesses. Result about 3 minutes after the deadline.`, HTML)]);
     }
     if (c.verdict_json) {
       const v = JSON.parse(c.verdict_json) as k.ContestVerdict;
@@ -121,12 +121,12 @@ export async function notifyContests(bot: Bot): Promise<number> {
       jobs.push(["c_paid", () => bot.api.sendMessage(chat, `${c.pay_tx ? "Prize paid to the winner" : "Prize refunded to the organizer"} from the escrow: <a href="${explorerTx(sig)}">transaction ↗</a>`, HTML)]);
     }
     for (const [kind, send] of jobs) {
-      if (!outboxClaim(c.id, kind)) continue;
+      if (!await outboxClaim(c.id, kind)) continue;
       try {
         await send();
         sent++;
       } catch (e) {
-        outboxRelease(c.id, kind);
+        await outboxRelease(c.id, kind);
         logFailure(`notify.${kind}`, c.id, e);
       }
     }

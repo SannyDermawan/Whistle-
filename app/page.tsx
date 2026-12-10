@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import evalResults from "@/eval/results.json";
 import { recentChallenges } from "@/src/web/data";
 import { getRules, CURRENT_RULE_VERSION } from "@/src/core/rules";
 import { SplitWords } from "./_components/motion/SplitWords";
@@ -16,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** Real numbers from the last `npm run eval`, not marketing copy. */
 function evalStats(): { hist: [number, number]; amb: [number, number]; man: [number, number] } | null {
   try {
-    const r = JSON.parse(readFileSync(join(process.cwd(), "eval", "results.json"), "utf8"));
+    const r = evalResults as unknown as { historical: { agree: number; cases: number }; ambiguous: { exact: number; total: number }; manipulation?: unknown };
     const man = Array.isArray(r.manipulation) ? (r.manipulation as Array<{ ok: boolean }>) : [];
     return {
       hist: [r.historical.agree, r.historical.cases],
@@ -28,10 +27,10 @@ function evalStats(): { hist: [number, number]; amb: [number, number]; man: [num
   }
 }
 
-export default function Home() {
+export default async function Home() {
   const r = getRules(CURRENT_RULE_VERSION);
   const bot = process.env.TELEGRAM_BOT_USERNAME;
-  const recent = recentChallenges(12);
+  const recent = await recentChallenges(12);
   const ev = evalStats();
   return (
     <>

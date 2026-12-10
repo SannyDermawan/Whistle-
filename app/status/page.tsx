@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 const ORDER = ["CLARIFY", "OPEN", "LOCKED", "RESOLVING", "DECIDED", "DISPUTED", "FINAL", "EXPIRED", "CANCELLED", "REJECTED"];
 
-export default function Status() {
-  const s = getStatus();
+export default async function Status() {
+  const s = await getStatus();
   const hbAge = s.heartbeat ? Math.round((Date.now() - Date.parse(s.heartbeat)) / 1000) : null;
   const healthy = hbAge !== null && hbAge < 120;
   return (

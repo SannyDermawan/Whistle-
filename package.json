@@ -19,10 +19,13 @@
     "eval": "tsx eval/run.ts",
     "eval:build": "tsx eval/build-historical.ts",
     "test:program": "tsx anchor/tests/program.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "webhook": "tsx scripts/webhook.ts",
+    "db:push": "tsx scripts/db-push.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
+    "@libsql/client": "^0.18.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@solana/web3.js": "^1.99.0",
     "bs58": "^6.0.0",

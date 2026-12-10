@@ -7,7 +7,7 @@
  *                 \-> EXPIRED (never funded)
  */
 import { PublicKey, LAMPORTS_PER_SOL } from "@solana/web3.js";
-import { db, logFailure, nowIso } from "../db";
+import { logFailure, nowIso, all, get, run } from "../db";
 import { findTokenCandidates, pickToken, selectPools, fetchSeries, secondPath } from "../core/market";
 import { CURRENT_RULE_VERSION, getRules } from "../core/rules";
 import { floorMinute, isoToSec, pricePoint, type PoolSeries } from "../core/engine";
@@ -92,8 +92,8 @@ export interface Entry {
 
 export const CONTEST_RULES = { min_lead_hours: 2, entries_close_before_min: 60, min_prize_sol: 0.01, max_prize_sol: 1000 };
 
-export function getContest(id: string): ContestRow | undefined {
-  return db().prepare("SELECT * FROM contests WHERE id = ?").get(id) as ContestRow | undefined;
+export async function getContest(id: string): Promise<ContestRow | undefined> {
+  return (await get("SELECT * FROM contests WHERE id = ?", id)) as ContestRow | undefined;
 }
 
 export function contestTerms(c: ContestRow): ContestTerms {
@@ -112,29 +112,25 @@ export function contestTerms(c: ContestRow): ContestTerms {
   };
 }
 
-function update(id: string, f: Partial<ContestRow>): void {
+async function update(id: string, f: Partial<ContestRow>): Promise<void> {
   const keys = Object.keys(f);
   if (!keys.length) return;
-  db()
-    .prepare(`UPDATE contests SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE id = ?`)
-    .run(...keys.map((k) => (f as Record<string, unknown>)[k] as never), nowIso(), id);
+  (await run(`UPDATE contests SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE id = ?`, ...keys.map((k) => (f as Record<string, unknown>)[k] as never), nowIso(), id));
 }
 
-function move(id: string, from: ContestStatus[], to: ContestStatus, f: Partial<ContestRow> = {}): boolean {
+async function move(id: string, from: ContestStatus[], to: ContestStatus, f: Partial<ContestRow> = {}): Promise<boolean> {
   const keys = Object.keys(f);
   const sets = ["status = ?", ...keys.map((k) => `${k} = ?`), "updated_at = ?"].join(", ");
-  const r = db()
-    .prepare(`UPDATE contests SET ${sets} WHERE id = ? AND status IN (${from.map(() => "?").join(",")})`)
-    .run(to, ...keys.map((k) => (f as Record<string, unknown>)[k] as never), nowIso(), id, ...from);
+  const r = (await run(`UPDATE contests SET ${sets} WHERE id = ? AND status IN (${from.map(() => "?").join(",")})`, to, ...keys.map((k) => (f as Record<string, unknown>)[k] as never), nowIso(), id, ...from));
   return Number(r.changes) === 1;
 }
 
-export function entries(id: string): Entry[] {
-  return db().prepare("SELECT * FROM contest_entries WHERE contest_id = ? ORDER BY created_at, rowid").all(id) as unknown as Entry[];
+export async function entries(id: string): Promise<Entry[]> {
+  return (await all("SELECT * FROM contest_entries WHERE contest_id = ? ORDER BY created_at, rowid", id)) as unknown as Entry[];
 }
 
-export function latestOpenContest(chatId: string): ContestRow | undefined {
-  return db().prepare("SELECT * FROM contests WHERE chat_id = ? AND status = 'OPEN' ORDER BY created_at DESC LIMIT 1").get(chatId) as ContestRow | undefined;
+export async function latestOpenContest(chatId: string): Promise<ContestRow | undefined> {
+  return (await get("SELECT * FROM contests WHERE chat_id = ? AND status = 'OPEN' ORDER BY created_at DESC LIMIT 1", chatId)) as ContestRow | undefined;
 }
 
 // ---------------- create ----------------
@@ -145,13 +141,13 @@ const USAGE = "Usage: /contest BONK Friday 20:00 WIB prize 0.5 SOL";
 
 /** "/contest BONK Friday 20:00 WIB prize 0.5 SOL" -> contest awaiting the organizer's escrow deposit. */
 export async function createContest(chatId: string, organizer: Party, text: string, nowMs = Date.now()): Promise<CreateResult> {
-  upsertUser(organizer.tg_id, organizer.username);
+  await upsertUser(organizer.tg_id, organizer.username);
   const pm = /\b(?:prize|hadiah)\s*:?\s*([\d.,]+)\s*SOL\b/i.exec(text);
   if (!pm) return { ok: false, reason: `Say the prize in SOL. ${USAGE}` };
   const prizeSol = Number(parseNumber(pm[1]!));
   if (!(prizeSol >= CONTEST_RULES.min_prize_sol && prizeSol <= CONTEST_RULES.max_prize_sol)) return { ok: false, reason: `Prize must be between ${CONTEST_RULES.min_prize_sol} and ${CONTEST_RULES.max_prize_sol} SOL.` };
   const rest = text.replace(pm[0], " ");
-  const gtz = groupTz(chatId);
+  const gtz = await groupTz(chatId);
   const d = ruleParse(rest, nowMs, gtz ?? process.env.DEFAULT_TZ ?? "Asia/Jakarta");
   if (!d.token) return { ok: false, reason: `Which token? ${USAGE}` };
   if (d.relative_minutes === null && (!d.date || !d.time || d.date_vague)) return { ok: false, reason: `Give an exact day and time for the deadline. ${USAGE}` };
@@ -183,16 +179,12 @@ export async function createContest(chatId: string, organizer: Party, text: stri
   const local = new Intl.DateTimeFormat("en-GB", { timeZone: dl.tz, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(D));
   const title = `${token.symbol} price on ${local} ${TZ_LABEL[dl.tz] ?? dl.tz}`;
   const now = nowIso();
-  db()
-    .prepare(
-      `INSERT INTO contests (id, chat_id, title, organizer, token_json, pools_json, deadline_utc, entries_close_utc, prize_lamports, status, lang, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    )
-    .run(id, chatId, title, organizer.tg_id, JSON.stringify(token), JSON.stringify(pools), dl.iso, close, Math.round(prizeSol * LAMPORTS_PER_SOL), "AWAITING_FUNDS", d.lang, now, now);
-  const row = getContest(id)!;
+  (await run(`INSERT INTO contests (id, chat_id, title, organizer, token_json, pools_json, deadline_utc, entries_close_utc, prize_lamports, status, lang, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, chatId, title, organizer.tg_id, JSON.stringify(token), JSON.stringify(pools), dl.iso, close, Math.round(prizeSol * LAMPORTS_PER_SOL), "AWAITING_FUNDS", d.lang, now, now));
+  const row = (await getContest(id))!;
   const th = hashCanonical(contestTerms(row));
-  update(id, { terms_hash: th });
-  addEvidence(id, "lock", { kind: "compute", title: "Contest rules fixed", detail: "SHA-256 of the canonical contest rules JSON. The organizer's wallet commits it on Solana when funding.", numbers: { terms_hash: th, pools: pools.map((p) => p.address) } as never });
+  await update(id, { terms_hash: th });
+  await addEvidence(id, "lock", { kind: "compute", title: "Contest rules fixed", detail: "SHA-256 of the canonical contest rules JSON. The organizer's wallet commits it on Solana when funding.", numbers: { terms_hash: th, pools: pools.map((p) => p.address) } as never });
   return { ok: true, id };
 }
 
@@ -200,7 +192,7 @@ export async function createContest(chatId: string, organizer: Party, text: stri
 
 /** Called after the organizer's wallet sent create+fund. Opens entries only if the chain agrees. */
 export async function confirmFunding(id: string, signature: string | null): Promise<{ ok: boolean; reason?: string }> {
-  const c = getContest(id);
+  const c = await getContest(id);
   if (!c) return { ok: false, reason: "Not found." };
   if (c.status !== "AWAITING_FUNDS") return { ok: c.status === "OPEN", reason: c.status === "OPEN" ? undefined : "Contest is not waiting for funds." };
   const ch = chain();
@@ -210,25 +202,25 @@ export async function confirmFunding(id: string, signature: string | null): Prom
   if (acc.termsHash !== c.terms_hash) return { ok: false, reason: "The rules hash on Solana does not match." };
   if (acc.referee !== ch.authority.publicKey.toBase58()) return { ok: false, reason: "The contest names a different referee." };
   if (acc.funded < c.prize_lamports) return { ok: false, reason: `Vault holds ${acc.funded / LAMPORTS_PER_SOL} SOL; the prize is ${c.prize_lamports / LAMPORTS_PER_SOL} SOL.` };
-  if (!move(id, ["AWAITING_FUNDS"], "OPEN", { organizer_wallet: acc.organizer, fund_tx: signature, create_tx: signature })) return { ok: true };
-  addEvidence(id, "lock", { kind: "chain", title: "Prize escrowed on Solana", detail: signature ? explorerTx(signature) : "confirmed by reading the contest account", numbers: { funded_lamports: acc.funded, organizer_wallet: acc.organizer } as never });
+  if (!await move(id, ["AWAITING_FUNDS"], "OPEN", { organizer_wallet: acc.organizer, fund_tx: signature, create_tx: signature })) return { ok: true };
+  await addEvidence(id, "lock", { kind: "chain", title: "Prize escrowed on Solana", detail: signature ? explorerTx(signature) : "confirmed by reading the contest account", numbers: { funded_lamports: acc.funded, organizer_wallet: acc.organizer } as never });
   return { ok: true };
 }
 
 // ---------------- entries ----------------
 
-export function enter(id: string, user: Party, guessText: string, wallet: string | null, nowMs = Date.now()): { ok: boolean; reason?: string } {
-  const c = getContest(id);
+export async function enter(id: string, user: Party, guessText: string, wallet: string | null, nowMs = Date.now()): Promise<{ ok: boolean; reason?: string }> {
+  const c = await getContest(id);
   if (!c || c.status !== "OPEN") return { ok: false, reason: "This contest is not open for entries." };
   if (nowMs >= Date.parse(c.entries_close_utc)) return { ok: false, reason: "Entries are closed." };
   if (user.tg_id === c.organizer) return { ok: false, reason: "The organizer can't enter their own contest." };
   const g = parseNumber(guessText.replace(/^\$/, ""));
   if (!g || !(Number(g) > 0)) return { ok: false, reason: "Send a price, e.g. /guess 0.0000021" };
   if (!wallet) return { ok: false, reason: "Link a Solana wallet first with /link, so the prize can be paid to you." };
-  upsertUser(user.tg_id, user.username);
-  const exists = db().prepare("SELECT 1 FROM contest_entries WHERE contest_id = ? AND tg_id = ?").get(id, user.tg_id);
+  await upsertUser(user.tg_id, user.username);
+  const exists = (await get("SELECT 1 FROM contest_entries WHERE contest_id = ? AND tg_id = ?", id, user.tg_id));
   if (exists) return { ok: false, reason: "You already entered. One guess per person." };
-  db().prepare("INSERT INTO contest_entries (contest_id, tg_id, username, guess, wallet, created_at) VALUES (?,?,?,?,?,?)").run(id, user.tg_id, user.username, g, wallet, new Date(nowMs).toISOString());
+  (await run("INSERT INTO contest_entries (contest_id, tg_id, username, guess, wallet, created_at) VALUES (?,?,?,?,?,?)", id, user.tg_id, user.username, g, wallet, new Date(nowMs).toISOString()));
   return { ok: true };
 }
 
@@ -247,7 +239,7 @@ async function settle(c: ContestRow, nowMs: number): Promise<"decided" | "retry"
   const cfg = getRules(t.rule_version);
   const D = floorMinute(isoToSec(t.deadline_utc));
   if (nowMs / 1000 < D + cfg.settle_delay_min * 60) return "skip";
-  const list = entries(c.id);
+  const list = await entries(c.id);
   let v: ContestVerdict;
   if (list.length === 0) {
     v = { outcome: "NO_CONTEST", ranking: [], entries: 0, reason: "No entries. The prize goes back to the organizer." };
@@ -255,22 +247,22 @@ async function settle(c: ContestRow, nowMs: number): Promise<"decided" | "retry"
     let series: PoolSeries[];
     try {
       const r = await fetchSeries(cg(), t.pools, t.token.mint, D - (cfg.window_min + cfg.max_staleness_min + 2) * 60, D);
-      for (const call of r.calls) addEvidence(c.id, "resolve", { kind: "fetch", title: "Minute candles", ...call });
+      for (const call of r.calls) await addEvidence(c.id, "resolve", { kind: "fetch", title: "Minute candles", ...call });
       if (r.errors.length && c.attempts + 1 < cfg.fetch_attempts) {
-        update(c.id, { attempts: c.attempts + 1, next_attempt_at: new Date(nowMs + (cfg.fetch_span_min / cfg.fetch_attempts) * 60000).toISOString(), last_error: r.errors.join("; ").slice(0, 400) });
+        await update(c.id, { attempts: c.attempts + 1, next_attempt_at: new Date(nowMs + (cfg.fetch_span_min / cfg.fetch_attempts) * 60000).toISOString(), last_error: r.errors.join("; ").slice(0, 400) });
         return "retry";
       }
       series = r.series;
     } catch (e) {
       logFailure("contest.settle", c.id, e);
       if (c.attempts + 1 < cfg.fetch_attempts) {
-        update(c.id, { attempts: c.attempts + 1, next_attempt_at: new Date(nowMs + 10 * 60000).toISOString() });
+        await update(c.id, { attempts: c.attempts + 1, next_attempt_at: new Date(nowMs + 10 * 60000).toISOString() });
         return "retry";
       }
       series = t.pools.map((p) => ({ pool: p, candles: null }));
     }
     const pp = pricePoint(series, D, cfg);
-    addEvidence(c.id, "resolve", { kind: "compute", title: "Price at the deadline (rule v1)", numbers: { price: pp.p ?? null, spread_pct: pp.spread_pct ?? null, valid_pools: pp.valid_pools, pools: pp.pools.map((r) => ({ name: r.name, valid: r.valid, invalid_reason: r.invalid_reason ?? null, p_pool: r.p_pool ?? null })) } as never });
+    await addEvidence(c.id, "resolve", { kind: "compute", title: "Price at the deadline (rule v1)", numbers: { price: pp.p ?? null, spread_pct: pp.spread_pct ?? null, valid_pools: pp.valid_pools, pools: pp.pools.map((r) => ({ name: r.name, valid: r.valid, invalid_reason: r.invalid_reason ?? null, p_pool: r.p_pool ?? null })) } as never });
     if (pp.no_contest || pp.p === undefined) {
       v = { outcome: "NO_CONTEST", no_contest: pp.no_contest ?? { code: "data_unavailable", detail: "No price." }, ranking: [], entries: list.length, reason: "The data was not clean enough to pick a winner. The prize goes back to the organizer." };
     } else {
@@ -281,52 +273,52 @@ async function settle(c: ContestRow, nowMs: number): Promise<"decided" | "retry"
     }
   }
   const vHash = hashCanonical({ contest_id: c.id, terms_hash: c.terms_hash, verdict: v });
-  addEvidence(c.id, "resolve", { kind: "decision", title: v.outcome === "WINNER" ? `Winner: closest guess ${v.winner!.guess}` : "No contest: refund", numbers: { verdict_hash: vHash } });
-  move(c.id, ["CLOSED", "OPEN"], "DECIDED", { verdict_json: JSON.stringify(v), verdict_hash: vHash, decided_at: new Date(nowMs).toISOString(), winner_tg: v.winner?.tg_id ?? null, last_error: null });
+  await addEvidence(c.id, "resolve", { kind: "decision", title: v.outcome === "WINNER" ? `Winner: closest guess ${v.winner!.guess}` : "No contest: refund", numbers: { verdict_hash: vHash } });
+  await move(c.id, ["CLOSED", "OPEN"], "DECIDED", { verdict_json: JSON.stringify(v), verdict_hash: vHash, decided_at: new Date(nowMs).toISOString(), winner_tg: v.winner?.tg_id ?? null, last_error: null });
   return "decided";
 }
 
 /** Any entrant may dispute once within the window: a second CoinGecko path more than 5% off -> refund. */
 export async function disputeContest(id: string, user: Party, nowMs = Date.now()): Promise<{ ok: boolean; reason?: string }> {
-  const c = getContest(id);
+  const c = await getContest(id);
   if (!c || c.status !== "DECIDED") return { ok: false, reason: "Only a fresh result can be disputed." };
   const cfg = getRules(CURRENT_RULE_VERSION);
   if (nowMs > Date.parse(c.decided_at!) + cfg.dispute_window_min * 60000) return { ok: false, reason: "The dispute window has closed." };
-  if (!db().prepare("SELECT 1 FROM contest_entries WHERE contest_id = ? AND tg_id = ?").get(id, user.tg_id)) return { ok: false, reason: "Only entrants can dispute." };
+  if (!(await get("SELECT 1 FROM contest_entries WHERE contest_id = ? AND tg_id = ?", id, user.tg_id))) return { ok: false, reason: "Only entrants can dispute." };
   const v = JSON.parse(c.verdict_json!) as ContestVerdict;
   if (v.outcome !== "WINNER") return { ok: false, reason: "A refund can't be disputed." };
-  if (!move(id, ["DECIDED"], "DISPUTED")) return { ok: false, reason: "Already disputed." };
+  if (!await move(id, ["DECIDED"], "DISPUTED")) return { ok: false, reason: "Already disputed." };
   let res: DisputeResult;
   try {
     const t = contestTerms(c);
     const sp = await secondPath(cg(), t.token, floorMinute(isoToSec(t.deadline_utc)));
-    for (const call of sp.calls) addEvidence(id, "dispute", { kind: "fetch", title: "Second data path", ...call });
+    for (const call of sp.calls) await addEvidence(id, "dispute", { kind: "fetch", title: "Second data path", ...call });
     res = checkDispute(v.price, floorMinute(isoToSec(t.deadline_utc)), sp.points, cfg);
   } catch (e) {
     logFailure("contest.dispute", id, e);
     res = { result: "UNAVAILABLE", detail: "Second data path not reachable. The result stands on the primary data." };
   }
-  addEvidence(id, "dispute", { kind: "compute", title: `Dispute result: ${res.result}`, detail: res.detail, numbers: res as never });
-  update(id, { dispute_json: JSON.stringify(res) });
+  await addEvidence(id, "dispute", { kind: "compute", title: `Dispute result: ${res.result}`, detail: res.detail, numbers: res as never });
+  await update(id, { dispute_json: JSON.stringify(res) });
   await finalizeContest(id, res);
   return { ok: true };
 }
 
 /** Commit the result on Solana, then pay the winner or refund the organizer. Idempotent. */
 export async function finalizeContest(id: string, dispute?: DisputeResult): Promise<void> {
-  const c = getContest(id)!;
+  const c = (await getContest(id))!;
   if (c.status === "DECIDED" || c.status === "DISPUTED") {
     const v = JSON.parse(c.verdict_json!) as ContestVerdict;
     const refund = v.outcome !== "WINNER" || dispute?.result === "NO_CONTEST";
     const fin = { outcome: refund ? "REFUND" : "PAY_WINNER", dispute: dispute ?? null, verdict_hash: c.verdict_hash };
-    move(id, ["DECIDED", "DISPUTED"], "FINAL", { final_json: JSON.stringify(fin), final_at: nowIso() });
-    addEvidence(id, "final", { kind: "decision", title: refund ? "Final: refund the organizer" : "Final: pay the winner", numbers: { final_hash: hashCanonical(fin) } });
+    await move(id, ["DECIDED", "DISPUTED"], "FINAL", { final_json: JSON.stringify(fin), final_at: nowIso() });
+    await addEvidence(id, "final", { kind: "decision", title: refund ? "Final: refund the organizer" : "Final: pay the winner", numbers: { final_hash: hashCanonical(fin) } });
   }
   await chainSettle(id);
 }
 
 async function chainSettle(id: string): Promise<void> {
-  const c = getContest(id)!;
+  const c = (await getContest(id))!;
   const ch = chain();
   if (!ch || c.status !== "FINAL" || !c.organizer_wallet) return;
   const fin = JSON.parse(c.final_json!) as { outcome: "REFUND" | "PAY_WINNER" };
@@ -336,25 +328,25 @@ async function chainSettle(id: string): Promise<void> {
       if (acc && acc.status === 1) {
         // 1 = Open on chain, 2 = Final
         const sig = await ch.finalizeContest(id, c.verdict_hash!);
-        update(id, { final_tx: sig });
-        addEvidence(id, "final", { kind: "chain", title: "Result hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
+        await update(id, { final_tx: sig });
+        await addEvidence(id, "final", { kind: "chain", title: "Result hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
       }
     }
-    const after = getContest(id)!;
+    const after = (await getContest(id))!;
     if (fin.outcome === "PAY_WINNER" && !after.pay_tx) {
       const v = JSON.parse(after.verdict_json!) as ContestVerdict;
       const sig = await ch.pay(id, new PublicKey(v.winner!.wallet), after.prize_lamports);
-      update(id, { pay_tx: sig });
-      addEvidence(id, "final", { kind: "chain", title: `Prize paid to the winner`, detail: explorerTx(sig), numbers: { tx: sig, lamports: after.prize_lamports } });
+      await update(id, { pay_tx: sig });
+      await addEvidence(id, "final", { kind: "chain", title: `Prize paid to the winner`, detail: explorerTx(sig), numbers: { tx: sig, lamports: after.prize_lamports } });
     }
     if (fin.outcome === "REFUND" && !after.refund_tx) {
       const sig = await ch.pay(id, new PublicKey(after.organizer_wallet!), after.prize_lamports);
-      update(id, { refund_tx: sig });
-      addEvidence(id, "final", { kind: "chain", title: "Prize refunded to the organizer", detail: explorerTx(sig), numbers: { tx: sig, lamports: after.prize_lamports } });
+      await update(id, { refund_tx: sig });
+      await addEvidence(id, "final", { kind: "chain", title: "Prize refunded to the organizer", detail: explorerTx(sig), numbers: { tx: sig, lamports: after.prize_lamports } });
     }
   } catch (e) {
     logFailure("contest.chain", id, e);
-    update(id, { last_error: String(e instanceof Error ? e.message : e).slice(0, 300) });
+    await update(id, { last_error: String(e instanceof Error ? e.message : e).slice(0, 300) });
   }
 }
 
@@ -362,10 +354,10 @@ async function chainSettle(id: string): Promise<void> {
 
 export async function contestTick(nowMs = Date.now()): Promise<{ opened: string[]; closed: string[]; decided: string[]; finalized: string[] }> {
   const rep = { opened: [] as string[], closed: [] as string[], decided: [] as string[], finalized: [] as string[] };
-  const all = (s: string) => db().prepare("SELECT * FROM contests WHERE status = ?").all(s) as unknown as ContestRow[];
-  for (const c of all("AWAITING_FUNDS")) {
+  const byStatus = async (s: string) => (await all("SELECT * FROM contests WHERE status = ?", s)) as unknown as ContestRow[];
+  for (const c of await byStatus("AWAITING_FUNDS")) {
     if (Date.parse(c.entries_close_utc) <= nowMs) {
-      move(c.id, ["AWAITING_FUNDS"], "EXPIRED");
+      await move(c.id, ["AWAITING_FUNDS"], "EXPIRED");
       continue;
     }
     if (chain()) {
@@ -377,13 +369,13 @@ export async function contestTick(nowMs = Date.now()): Promise<{ opened: string[
       }
     }
   }
-  for (const c of all("OPEN")) if (Date.parse(c.entries_close_utc) <= nowMs && move(c.id, ["OPEN"], "CLOSED")) rep.closed.push(c.id);
-  for (const c of all("CLOSED")) {
+  for (const c of await byStatus("OPEN")) if (Date.parse(c.entries_close_utc) <= nowMs && await move(c.id, ["OPEN"], "CLOSED")) rep.closed.push(c.id);
+  for (const c of await byStatus("CLOSED")) {
     if (c.next_attempt_at && Date.parse(c.next_attempt_at) > nowMs) continue;
     if ((await settle(c, nowMs)) === "decided") rep.decided.push(c.id);
   }
   const win = getRules(CURRENT_RULE_VERSION).dispute_window_min * 60000;
-  for (const c of all("DECIDED")) {
+  for (const c of await byStatus("DECIDED")) {
     const v = JSON.parse(c.verdict_json!) as ContestVerdict;
     // A refund has nothing to dispute; a winner waits out the window.
     if (v.outcome !== "WINNER" || Date.parse(c.decided_at!) + win <= nowMs) {
@@ -391,7 +383,7 @@ export async function contestTick(nowMs = Date.now()): Promise<{ opened: string[
       rep.finalized.push(c.id);
     }
   }
-  for (const c of all("FINAL")) if (!c.final_tx || (!c.pay_tx && !c.refund_tx)) await chainSettle(c.id);
+  for (const c of await byStatus("FINAL")) if (!c.final_tx || (!c.pay_tx && !c.refund_tx)) await chainSettle(c.id);
   return rep;
 }
 

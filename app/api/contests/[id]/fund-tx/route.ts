@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** Unsigned create+fund transaction for the organizer's wallet to sign. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const c = getContest(id);
+  const c = await getContest(id);
   if (!c) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (c.status !== "AWAITING_FUNDS") return NextResponse.json({ error: "This contest is not waiting for funds." }, { status: 409 });
   const ch = chain();

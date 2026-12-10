@@ -10,7 +10,7 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { DraftSchema, type Draft } from "./draft";
 import { guardExplanation } from "../core/explain";
-import { db, nowIso, logFailure } from "../db";
+import { get, run, nowIso, logFailure } from "../db";
 
 const PRICES: Record<string, { in: number; out: number }> = {
   "claude-sonnet-5-5": { in: 2, out: 10 },
@@ -71,37 +71,41 @@ function anthropic(): Anthropic {
   return client;
 }
 
-export function spentTodayUsd(): number {
-  const row = db()
-    .prepare("SELECT COALESCE(SUM(cost_usd),0) AS s FROM llm_usage WHERE created_at >= ?")
-    .get(new Date(Date.now() - 86400000).toISOString()) as { s: number };
-  return row.s;
+export async function spentTodayUsd(): Promise<number> {
+  const row = await get<{ s: number }>("SELECT COALESCE(SUM(cost_usd),0) AS s FROM llm_usage WHERE created_at >= ?", new Date(Date.now() - 86400000).toISOString());
+  return row?.s ?? 0;
 }
 
-export function spentTotalUsd(): { usd: number; calls: number; input: number; output: number } {
-  const r = db()
-    .prepare("SELECT COALESCE(SUM(cost_usd),0) AS usd, COUNT(*) AS calls, COALESCE(SUM(input_tokens),0) AS input, COALESCE(SUM(output_tokens),0) AS output FROM llm_usage")
-    .get() as { usd: number; calls: number; input: number; output: number };
-  return r;
+export async function spentTotalUsd(): Promise<{ usd: number; calls: number; input: number; output: number }> {
+  return (await get<{ usd: number; calls: number; input: number; output: number }>(
+    "SELECT COALESCE(SUM(cost_usd),0) AS usd, COUNT(*) AS calls, COALESCE(SUM(input_tokens),0) AS input, COALESCE(SUM(output_tokens),0) AS output FROM llm_usage",
+  ))!;
 }
 
-function budgetOk(ref: string | null): boolean {
+async function budgetOk(ref: string | null): Promise<boolean> {
   const daily = Number(process.env.LLM_DAILY_BUDGET_USD ?? "2");
-  if (spentTodayUsd() >= daily) return false;
+  if ((await spentTodayUsd()) >= daily) return false;
   if (ref) {
     const perChallenge = Number(process.env.LLM_MAX_CALLS_PER_CHALLENGE ?? "4");
-    const n = (db().prepare("SELECT COUNT(*) AS n FROM llm_usage WHERE ref = ?").get(ref) as { n: number }).n;
+    const n = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM llm_usage WHERE ref = ?", ref))?.n ?? 0;
     if (n >= perChallenge) return false;
   }
   return true;
 }
 
-function record(purpose: string, model: string, ref: string | null, usage: { input_tokens: number; output_tokens: number }): void {
+async function record(purpose: string, model: string, ref: string | null, usage: { input_tokens: number; output_tokens: number }): Promise<void> {
   const p = llmProvider() === "groq" ? { in: 0, out: 0 } : PRICES[model] ?? PRICES["claude-sonnet-5-5"]!;
   const cost = (usage.input_tokens * p.in + usage.output_tokens * p.out) / 1e6;
-  db()
-    .prepare("INSERT INTO llm_usage (purpose, model, ref, input_tokens, output_tokens, cost_usd, created_at) VALUES (?,?,?,?,?,?,?)")
-    .run(purpose, model, ref, usage.input_tokens, usage.output_tokens, cost, nowIso());
+  await run(
+    "INSERT INTO llm_usage (purpose, model, ref, input_tokens, output_tokens, cost_usd, created_at) VALUES (?,?,?,?,?,?,?)",
+    purpose,
+    model,
+    ref,
+    usage.input_tokens,
+    usage.output_tokens,
+    cost,
+    nowIso(),
+  );
 }
 
 const PARSE_SYSTEM = `You convert one chat message into a structured crypto price challenge draft for a referee bot.
@@ -121,7 +125,7 @@ Rules:
 - If the message is not a checkable price claim, set is_challenge=false.`;
 
 export async function llmParse(text: string, nowMs: number, refTz: string, ref: string | null): Promise<Draft | null> {
-  if (!llmAvailable() || !budgetOk(ref)) return null;
+  if (!llmAvailable() || !(await budgetOk(ref))) return null;
   const model = llmModel();
   const refDate = new Intl.DateTimeFormat("en-CA", { timeZone: refTz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "long" }).format(new Date(nowMs));
   const userMsg = `Reference: now is ${new Date(nowMs).toISOString()} (UTC). Today's local date in ${refTz} is ${refDate}.\nMessage: <<<${text.slice(0, 500)}>>>`;
@@ -129,7 +133,7 @@ export async function llmParse(text: string, nowMs: number, refTz: string, ref: 
     try {
       const sys = `${PARSE_SYSTEM}\nAnswer with one JSON object only, matching this JSON Schema:\n${JSON.stringify(z.toJSONSchema(DraftSchema))}`;
       const res = await groqChat(sys, userMsg, true);
-      record("parse", model, ref, res.usage);
+      await record("parse", model, ref, res.usage);
       const ok = DraftSchema.safeParse(JSON.parse(res.text));
       return ok.success ? ok.data : null; // malformed output falls back to the rule parser
     } catch (e) {
@@ -150,7 +154,7 @@ export async function llmParse(text: string, nowMs: number, refTz: string, ref: 
         },
       ],
     });
-    record("parse", model, ref, res.usage);
+    await record("parse", model, ref, res.usage);
     if (res.stop_reason === "refusal") return null;
     return res.parsed_output ?? null;
   } catch (e) {
@@ -171,13 +175,13 @@ export async function llmExplain(
   lang: "en" | "id",
   ref: string,
 ): Promise<{ text: string; guard: ReturnType<typeof guardExplanation> } | null> {
-  if (!llmAvailable() || !budgetOk(ref)) return null;
+  if (!llmAvailable() || !(await budgetOk(ref))) return null;
   const model = llmModel();
   const userMsg = `Language: ${lang === "id" ? "Indonesian" : "English"}.\nFacts:\n${JSON.stringify(facts)}`;
   if (llmProvider() === "groq") {
     try {
       const res = await groqChat(EXPLAIN_SYSTEM, userMsg, false);
-      record("explain", model, ref, res.usage);
+      await record("explain", model, ref, res.usage);
       const text = res.text.trim();
       return { text, guard: guardExplanation(text, facts) };
     } catch (e) {
@@ -198,7 +202,7 @@ export async function llmExplain(
         },
       ],
     });
-    record("explain", model, ref, res.usage);
+    await record("explain", model, ref, res.usage);
     if (res.stop_reason === "refusal") return null;
     const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
     const guard = guardExplanation(text, facts);

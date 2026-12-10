@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const m = getProof(id);
+  const m = await getProof(id);
   if (!m?.terms) return { title: "Challenge" };
   return { title: claimText(m.terms), description: `Whistle proof page for challenge ${id}` };
 }
@@ -62,7 +62,7 @@ function OutcomeChip({ outcome, live }: { outcome?: string | null; live?: boolea
 
 export default async function ProofPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const m = getProof(id);
+  const m = await getProof(id);
   if (!m) notFound();
   const { row, terms: t, verdict, final } = m;
   const v = verdict?.verdict;

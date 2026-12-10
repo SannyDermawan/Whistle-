@@ -11,7 +11,7 @@ import * as svc from "../src/agent/service";
 import * as k from "../src/agent/contest";
 import { contestFundTx } from "../src/solana/client";
 import { upsertUser } from "../src/agent/store";
-import { db } from "../src/db";
+import { resetDb } from "../src/db";
 
 const ch = svc.chain();
 if (!ch) throw new Error("SOLANA_AUTHORITY_SECRET not set");
@@ -29,7 +29,7 @@ const id = created.id;
 console.log(`contest ${id} deadline ${new Date(D).toISOString()}`);
 
 // The organizer's wallet signs create + fund (here the local authority plays the organizer).
-const c0 = k.getContest(id)!;
+const c0 = (await k.getContest(id))!;
 const tx = await contestFundTx(ch.conn, ch.authority.publicKey, id, c0.terms_hash!, D / 1000, ch.authority.publicKey, c0.prize_lamports);
 const sig = await sendAndConfirmTransaction(ch.conn, tx, [ch.authority], { commitment: "confirmed" });
 console.log("funded", sig.slice(0, 16));
@@ -40,24 +40,24 @@ const pr = await svc.cg().tokenPrice("So1111111111111111111111111111111111111111
 const p = Number(pr.data.data.attributes.token_prices["So11111111111111111111111111111111111111112"]);
 const members = [0.97, 1.002, 1.05].map((f, i) => ({ u: { tg_id: `80010${i}`, username: `member${i}` }, kp: Keypair.generate(), guess: (p * f).toFixed(2) }));
 for (const m of members) {
-  upsertUser(m.u.tg_id, m.u.username);
-  console.log(`guess ${m.u.username} ${m.guess}`, k.enter(id, m.u, m.guess, m.kp.publicKey.toBase58(), shifted + 60000));
+  await upsertUser(m.u.tg_id, m.u.username);
+  console.log(`guess ${m.u.username} ${m.guess}`, await k.enter(id, m.u, m.guess, m.kp.publicKey.toBase58(), shifted + 60000));
 }
 
 // Let the scheduler do the rest, as in production.
-while (!["DECIDED", "FINAL"].includes(k.getContest(id)!.status)) {
+while (!["DECIDED", "FINAL"].includes((await k.getContest(id))!.status)) {
   await k.contestTick(Date.now());
   await wait(15000);
 }
-const v = JSON.parse(k.getContest(id)!.verdict_json!) as k.ContestVerdict;
+const v = JSON.parse((await k.getContest(id))!.verdict_json!) as k.ContestVerdict;
 console.log("verdict", v.outcome, v.price, v.winner?.username, v.winner?.guess);
 // Skip the 60-minute dispute window for the test: finalize now (same code path the tick uses).
 await k.finalizeContest(id);
-const c = k.getContest(id)!;
+const c = (await k.getContest(id))!;
 console.log("final_tx", c.final_tx?.slice(0, 16), "pay_tx", c.pay_tx?.slice(0, 16), "refund_tx", c.refund_tx?.slice(0, 16), c.last_error ?? "");
 if (v.winner) {
   const w = members.find((m) => m.u.tg_id === v.winner!.tg_id)!;
   const bal = await ch.conn.getBalance(w.kp.publicKey);
   console.log(`winner balance ${bal / LAMPORTS_PER_SOL} SOL ${bal === c.prize_lamports ? "pass" : "FAIL"}`);
 }
-db().close();
+await resetDb();

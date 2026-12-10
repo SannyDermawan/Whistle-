@@ -4,8 +4,8 @@
  *
  * DRAFT -> CLARIFY -> OPEN -> LOCKED -> (RESOLVING) -> DECIDED -> [DISPUTED] -> FINAL
  */
-import { db, logFailure, nowIso } from "../db";
-import { CoinGecko, sqliteCache } from "../core/coingecko";
+import { logFailure, nowIso, all, get, run } from "../db";
+import { CoinGecko, sqlCache } from "../core/coingecko";
 import { findTokenCandidates, pickToken, selectPools, fetchSeries, secondPath, type TokenCandidate } from "../core/market";
 import { CURRENT_RULE_VERSION, getRules } from "../core/rules";
 import { DEFAULT_SOURCES, needsStart, termsHash, type Kind, type Terms, type TokenRef } from "../core/terms";
@@ -37,7 +37,7 @@ import { WhistleChain, OUTCOME_CODE, explorerTx } from "../solana/client";
 
 let _cg: CoinGecko | null = null;
 export function cg(): CoinGecko {
-  if (!_cg) _cg = new CoinGecko({ cache: sqliteCache(db) });
+  if (!_cg) _cg = new CoinGecko({ cache: sqlCache({ get, run }) });
   return _cg;
 }
 export function setCoinGecko(c: CoinGecko): void {
@@ -68,16 +68,12 @@ export type DraftOutcome =
 // ---------------- create & clarify ----------------
 
 export async function createChallenge(chatId: string, user: Party, text: string, nowMs = Date.now()): Promise<DraftOutcome> {
-  upsertUser(user.tg_id, user.username);
+  await upsertUser(user.tg_id, user.username);
   const id = newId();
-  const gtz = groupTz(chatId);
+  const gtz = await groupTz(chatId);
   const refTz = gtz ?? DEFAULT_TZ();
   const now = nowIso();
-  db()
-    .prepare(
-      "INSERT INTO challenges (id, chat_id, status, source_text, challenger_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
-    )
-    .run(id, chatId, "DRAFT", text.slice(0, 500), user.tg_id, now, now);
+  (await run("INSERT INTO challenges (id, chat_id, status, source_text, challenger_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?)", id, chatId, "DRAFT", text.slice(0, 500), user.tg_id, now, now));
 
   let draft = ruleParse(text, nowMs, refTz);
   let parser = "rules";
@@ -93,10 +89,10 @@ export async function createChallenge(chatId: string, user: Party, text: string,
       }
     }
   }
-  addEvidence(id, "draft", { kind: "note", title: `Parsed the message (${parser === "llm" ? "LLM, structured output" : "rule parser"})`, numbers: draft as never });
+  await addEvidence(id, "draft", { kind: "note", title: `Parsed the message (${parser === "llm" ? "LLM, structured output" : "rule parser"})`, numbers: draft as never });
 
   const state: ClarifyState = { draft, asked: [] };
-  return advance(id, chatId, state, nowMs);
+  return await advance(id, chatId, state, nowMs);
 }
 
 function baseCtx(nowMs: number, gtz: string | null) {
@@ -112,7 +108,7 @@ async function lookupToken(text: string): Promise<{ pick: ReturnType<typeof pick
 /** Re-evaluate the draft and either ask the next question, reject, or open the challenge. */
 async function advance(id: string, chatId: string, st: ClarifyState, nowMs: number): Promise<DraftOutcome> {
   const d = st.draft;
-  const gtz = st.tz ?? groupTz(chatId);
+  const gtz = st.tz ?? await groupTz(chatId);
   // Token lookups (once).
   let tokenFound = true;
   let otherFound: boolean | undefined;
@@ -134,37 +130,37 @@ async function advance(id: string, chatId: string, st: ClarifyState, nowMs: numb
     }
   } catch (e) {
     logFailure("lookup", id, e);
-    return reject(id, "CoinGecko data is not reachable right now. Please try again in a minute.");
+    return await reject(id, "CoinGecko data is not reachable right now. Please try again in a minute.");
   }
   tokenAmb = !st.token && !!st.token_options;
   otherAmb = d.kind === "outperform" && !st.other_token && !!st.other_token_options;
 
   const ev = evaluateWithDeadline(d, { ...baseCtx(nowMs, gtz), tokenAmbiguous: tokenAmb || otherAmb, tokenFound, otherTokenFound: otherFound });
-  if (ev.reject) return reject(id, ev.reject);
+  if (ev.reject) return await reject(id, ev.reject);
   const missing = ev.missing;
   if (missing.length > 0) {
-    if (st.asked.length >= 3) return reject(id, "Still unclear after 3 questions, so I can't referee this fairly. Try again with the token, price, day, time and time zone.");
+    if (st.asked.length >= 3) return await reject(id, "Still unclear after 3 questions, so I can't referee this fairly. Try again with the token, price, day, time and time zone.");
     const key = missing[0]!;
     const q = questionFor(key, st, nowMs, gtz);
     st.pending = key;
     st.pending_options = q.options;
     st.asked.push(key);
-    updateChallenge(id, { status: "CLARIFY", clarify_json: JSON.stringify(st), draft_json: JSON.stringify(d) });
+    await updateChallenge(id, { status: "CLARIFY", clarify_json: JSON.stringify(st), draft_json: JSON.stringify(d) });
     return { kind: "question", id, key, text: q.text, options: q.options };
   }
 
   // Complete: build terms (pools are chosen at lock time).
   const dl = draftDeadline(d, nowMs, gtz ?? null);
-  if (!dl) return reject(id, "I couldn't work out the deadline.");
+  if (!dl) return await reject(id, "I couldn't work out the deadline.");
   const rules = getRules(CURRENT_RULE_VERSION);
   const bad = validateDeadline(dl.iso, nowMs, rules.min_lead_min, rules.max_duration_days);
-  if (bad) return reject(id, bad);
+  if (bad) return await reject(id, bad);
   const kind = toKind(d);
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   const t: Terms = {
     id,
     created_at_utc: row.created_at,
-    challenger_tg: { tg_id: row.challenger_id, username: userName(row.challenger_id) },
+    challenger_tg: { tg_id: row.challenger_id, username: await userName(row.challenger_id) },
     opponent_tg: null,
     token: st.token!,
     metric: "price_usd",
@@ -182,20 +178,20 @@ async function advance(id: string, chatId: string, st: ClarifyState, nowMs: numb
   try {
     const sel = await selectPools(cg(), t.token.mint, rules);
     if (sel.pools.length < rules.min_valid_pools) {
-      return reject(
+      return await reject(
         id,
         `Only ${sel.pools.length} reliable pool(s) for ${t.token.symbol} (need ${rules.min_valid_pools} with $${rules.min_liquidity_usd.toLocaleString("en-US")}+ liquidity paired with SOL/USDC/USDT). Too thin to referee fairly.`,
       );
     }
     if (t.other_token) {
       const sel2 = await selectPools(cg(), t.other_token.mint, rules);
-      if (sel2.pools.length < rules.min_valid_pools) return reject(id, `${t.other_token.symbol} has too few reliable pools to referee.`);
+      if (sel2.pools.length < rules.min_valid_pools) return await reject(id, `${t.other_token.symbol} has too few reliable pools to referee.`);
     }
   } catch (e) {
     logFailure("pools", id, e);
-    return reject(id, "CoinGecko data is not reachable right now. Please try again in a minute.");
+    return await reject(id, "CoinGecko data is not reachable right now. Please try again in a minute.");
   }
-  updateChallenge(id, {
+  await updateChallenge(id, {
     status: "OPEN",
     terms_json: JSON.stringify(t),
     draft_json: JSON.stringify(d),
@@ -212,13 +208,13 @@ function toKind(d: Draft): Kind {
   return d.mode === "anytime" ? "touch_below" : "below_at";
 }
 
-function userName(tgId: string): string | null {
-  const r = db().prepare("SELECT username FROM users WHERE tg_id = ?").get(tgId) as { username: string | null } | undefined;
+async function userName(tgId: string): Promise<string | null> {
+  const r = (await get("SELECT username FROM users WHERE tg_id = ?", tgId)) as { username: string | null } | undefined;
   return r?.username ?? null;
 }
 
-function reject(id: string, reason: string): DraftOutcome {
-  updateChallenge(id, { status: "REJECTED", last_error: reason });
+async function reject(id: string, reason: string): Promise<DraftOutcome> {
+  await updateChallenge(id, { status: "REJECTED", last_error: reason });
   return { kind: "rejected", id, reason };
 }
 
@@ -289,7 +285,7 @@ function compact(n: number): string {
 }
 
 export async function answerQuestion(id: string, user: Party, key: QuestionKey, value: string, nowMs = Date.now()): Promise<DraftOutcome | { kind: "ignored"; reason: string }> {
-  const row = getChallenge(id);
+  const row = await getChallenge(id);
   if (!row || row.status !== "CLARIFY") return { kind: "ignored", reason: "This question is closed." };
   if (row.challenger_id !== user.tg_id) return { kind: "ignored", reason: "Only the challenger can answer." };
   const st = clarify(row)!;
@@ -326,68 +322,68 @@ export async function answerQuestion(id: string, user: Party, key: QuestionKey, 
       break;
   }
   st.pending = undefined;
-  return advance(id, row.chat_id, st, nowMs);
+  return await advance(id, row.chat_id, st, nowMs);
 }
 
 // ---------------- open -> locked ----------------
 
-export function setPoints(id: string, user: Party, points: number): { ok: boolean; reason?: string } {
-  const row = getChallenge(id);
+export async function setPoints(id: string, user: Party, points: number): Promise<{ ok: boolean; reason?: string }> {
+  const row = await getChallenge(id);
   if (!row || row.status !== "OPEN") return { ok: false, reason: "This challenge is not open." };
   if (row.challenger_id !== user.tg_id) return { ok: false, reason: "Only the challenger sets the points." };
-  if (points > allowanceLeft(user.tg_id, row.chat_id) + row.points) return { ok: false, reason: "Not enough free points left this week." };
-  updateChallenge(id, { points });
+  if (points > await allowanceLeft(user.tg_id, row.chat_id) + row.points) return { ok: false, reason: "Not enough free points left this week." };
+  await updateChallenge(id, { points });
   return { ok: true };
 }
 
-export function cancel(id: string, user: Party): { ok: boolean; reason?: string } {
-  const row = getChallenge(id);
+export async function cancel(id: string, user: Party): Promise<{ ok: boolean; reason?: string }> {
+  const row = await getChallenge(id);
   if (!row) return { ok: false, reason: "Not found." };
   if (row.challenger_id !== user.tg_id) return { ok: false, reason: "Only the challenger can cancel." };
-  return transition(id, ["DRAFT", "CLARIFY", "OPEN"], "CANCELLED") ? { ok: true } : { ok: false, reason: "Too late to cancel: the rules are locked." };
+  return await transition(id, ["DRAFT", "CLARIFY", "OPEN"], "CANCELLED") ? { ok: true } : { ok: false, reason: "Too late to cancel: the rules are locked." };
 }
 
 /** The opponent takes the other side: pools are fixed, terms hashed and committed on Solana. */
 export async function accept(id: string, user: Party, nowMs = Date.now()): Promise<{ ok: boolean; reason?: string }> {
-  upsertUser(user.tg_id, user.username);
-  const row = getChallenge(id);
+  await upsertUser(user.tg_id, user.username);
+  const row = await getChallenge(id);
   if (!row || row.status !== "OPEN") return { ok: false, reason: "This challenge is not open." };
   if (row.challenger_id === user.tg_id) return { ok: false, reason: "You can't take the other side of your own challenge." };
-  if (allowanceLeft(user.tg_id, row.chat_id) < row.points) return { ok: false, reason: "You don't have enough free points left this week." };
-  if (allowanceLeft(row.challenger_id, row.chat_id) < 0) return { ok: false, reason: "The challenger is out of points this week." };
+  if (await allowanceLeft(user.tg_id, row.chat_id) < row.points) return { ok: false, reason: "You don't have enough free points left this week." };
+  if (await allowanceLeft(row.challenger_id, row.chat_id) < 0) return { ok: false, reason: "The challenger is out of points this week." };
   const t = rowTerms(row)!;
   const rules = getRules(t.rule_version);
   if (Date.parse(t.deadline_utc) < nowMs + rules.min_lead_min * 60000) {
-    transition(id, ["OPEN"], "EXPIRED");
+    await transition(id, ["OPEN"], "EXPIRED");
     return { ok: false, reason: "Too close to the deadline to lock fairly." };
   }
   // claim the row so two people can't accept at once
-  if (!transition(id, ["OPEN"], "LOCKED", { opponent_id: user.tg_id })) return { ok: false, reason: "Someone else already took it." };
+  if (!await transition(id, ["OPEN"], "LOCKED", { opponent_id: user.tg_id })) return { ok: false, reason: "Someone else already took it." };
   try {
     const sel = await selectPools(cg(), t.token.mint, rules);
-    addEvidence(id, "lock", {
+    await addEvidence(id, "lock", {
       kind: "compute",
       title: `Chose ${sel.pools.length} pools for ${t.token.symbol} at lock time`,
       numbers: { reference_price: sel.reference_price, considered: sel.considered.slice(0, 12) } as never,
       detail: "Pools must pair the token with SOL, USDC or USDT, hold at least the rule's liquidity floor and price the token within the sanity band of CoinGecko's aggregated onchain price. Highest 24h volume first.",
     });
-    for (const c of sel.calls) addEvidence(id, "lock", { kind: "fetch", title: "CoinGecko call", ...c });
+    for (const c of sel.calls) await addEvidence(id, "lock", { kind: "fetch", title: "CoinGecko call", ...c });
     if (sel.pools.length < rules.min_valid_pools) {
-      transition(id, ["LOCKED"], "CANCELLED", { last_error: "not enough reliable pools at lock" });
+      await transition(id, ["LOCKED"], "CANCELLED", { last_error: "not enough reliable pools at lock" });
       return { ok: false, reason: "Not enough reliable pools at lock time. Cancelled, no points used." };
     }
     t.pools = sel.pools;
     if (t.other_token) {
       const sel2 = await selectPools(cg(), t.other_token.mint, rules);
-      for (const c of sel2.calls) addEvidence(id, "lock", { kind: "fetch", title: "CoinGecko call", ...c });
+      for (const c of sel2.calls) await addEvidence(id, "lock", { kind: "fetch", title: "CoinGecko call", ...c });
       if (sel2.pools.length < rules.min_valid_pools) {
-        transition(id, ["LOCKED"], "CANCELLED", { last_error: "not enough reliable pools for other token" });
+        await transition(id, ["LOCKED"], "CANCELLED", { last_error: "not enough reliable pools for other token" });
         return { ok: false, reason: `Not enough reliable pools for ${t.other_token.symbol}. Cancelled.` };
       }
       t.other_pools = sel2.pools;
     }
   } catch (e) {
-    transition(id, ["LOCKED"], "OPEN", { opponent_id: null });
+    await transition(id, ["LOCKED"], "OPEN", { opponent_id: null });
     logFailure("lock.pools", id, e);
     return { ok: false, reason: "CoinGecko data is not reachable right now. Try again in a minute." };
   }
@@ -397,20 +393,20 @@ export async function accept(id: string, user: Party, nowMs = Date.now()): Promi
     t.start_utc = new Date(Math.ceil((nowMs + 1) / 60000) * 60000).toISOString();
   }
   const hash = termsHash(t);
-  updateChallenge(id, { terms_json: JSON.stringify(t), terms_hash: hash, locked_at: nowIso() });
-  addEvidence(id, "lock", { kind: "compute", title: "Rules locked", detail: "SHA-256 of the canonical rules JSON (sorted keys, no whitespace).", numbers: { terms_hash: hash } });
+  await updateChallenge(id, { terms_json: JSON.stringify(t), terms_hash: hash, locked_at: nowIso() });
+  await addEvidence(id, "lock", { kind: "compute", title: "Rules locked", detail: "SHA-256 of the canonical rules JSON (sorted keys, no whitespace).", numbers: { terms_hash: hash } });
   await chainLock(id);
   return { ok: true };
 }
 
 async function chainLock(id: string): Promise<void> {
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   const c = chain();
   if (!c || row.lock_tx || !row.terms_hash) return;
   try {
     const sig = await c.lock(id, row.terms_hash, Math.floor(Date.parse(row.deadline_utc!) / 1000));
-    updateChallenge(id, { lock_tx: sig });
-    addEvidence(id, "lock", { kind: "chain", title: "Rules hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
+    await updateChallenge(id, { lock_tx: sig });
+    await addEvidence(id, "lock", { kind: "chain", title: "Rules hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
   } catch (e) {
     logFailure("chain.lock", id, e);
   }
@@ -439,7 +435,7 @@ async function loadSeries(t: Terms, id: string, which: "primary" | "other"): Pro
   const errors: string[] = [];
   for (const r of ranges) {
     const res = await fetchSeries(cg(), pools, mint, r.from, r.to);
-    for (const c of res.calls) addEvidence(id, "resolve", { kind: "fetch", title: `Minute candles (${which})`, ...c });
+    for (const c of res.calls) await addEvidence(id, "resolve", { kind: "fetch", title: `Minute candles (${which})`, ...c });
     errors.push(...res.errors);
     res.series.forEach((s, i) => {
       if (s.candles === null) merged[i]!.candles = null;
@@ -452,13 +448,13 @@ async function loadSeries(t: Terms, id: string, which: "primary" | "other"): Pro
 
 /** Run the resolution for one locked challenge. Retries are scheduled by the caller (tick). */
 export async function resolveChallenge(id: string, nowMs = Date.now()): Promise<"decided" | "retry" | "skip"> {
-  const row = getChallenge(id);
+  const row = await getChallenge(id);
   if (!row || (row.status !== "LOCKED" && row.status !== "RESOLVING")) return "skip";
   const t = rowTerms(row)!;
   const cfg = getRules(t.rule_version);
   const D = floorMinute(isoToSec(t.deadline_utc));
   if (nowMs / 1000 < D + cfg.settle_delay_min * 60) return "skip";
-  transition(id, ["LOCKED"], "RESOLVING");
+  await transition(id, ["LOCKED"], "RESOLVING");
 
   let primary: PoolSeries[];
   let other: PoolSeries[] | undefined;
@@ -474,21 +470,21 @@ export async function resolveChallenge(id: string, nowMs = Date.now()): Promise<
     const allFailed = primary.every((s) => s.candles === null) || (other && other.every((s) => s.candles === null));
     if ((errs.length > 0 || allFailed) && row.attempts + 1 < cfg.fetch_attempts) {
       const next = new Date(nowMs + (cfg.fetch_span_min / cfg.fetch_attempts) * 60000).toISOString();
-      updateChallenge(id, { attempts: row.attempts + 1, next_attempt_at: next, last_error: errs.join("; ").slice(0, 400) });
-      addEvidence(id, "resolve", { kind: "note", title: `Data fetch incomplete, retry ${row.attempts + 1} of ${cfg.fetch_attempts - 1} scheduled`, detail: errs.join("; ").slice(0, 400) });
+      await updateChallenge(id, { attempts: row.attempts + 1, next_attempt_at: next, last_error: errs.join("; ").slice(0, 400) });
+      await addEvidence(id, "resolve", { kind: "note", title: `Data fetch incomplete, retry ${row.attempts + 1} of ${cfg.fetch_attempts - 1} scheduled`, detail: errs.join("; ").slice(0, 400) });
       return "retry";
     }
   } catch (e) {
     logFailure("resolve", id, e);
     if (row.attempts + 1 < cfg.fetch_attempts) {
-      updateChallenge(id, { attempts: row.attempts + 1, next_attempt_at: new Date(nowMs + 10 * 60000).toISOString(), last_error: String(e) });
+      await updateChallenge(id, { attempts: row.attempts + 1, next_attempt_at: new Date(nowMs + 10 * 60000).toISOString(), last_error: String(e) });
       return "retry";
     }
     primary = t.pools.map((p) => ({ pool: p, candles: null }));
   }
 
   const verdict = resolveTerms({ terms: t, primary, other }, cfg);
-  recordComputeSteps(id, t, verdict, primary);
+  await recordComputeSteps(id, t, verdict, primary);
   const facts = verdictFacts(t, verdict);
   const text = narrateVerdict(t, verdict);
   const lang = (JSON.parse(row.draft_json ?? "{}") as Partial<Draft>).lang ?? "en";
@@ -501,24 +497,24 @@ export async function resolveChallenge(id: string, nowMs = Date.now()): Promise<
     explanation_source: llm?.guard.ok ? "llm" : "template",
   };
   if (llm) {
-    addEvidence(id, "resolve", {
+    await addEvidence(id, "resolve", {
       kind: "note",
       title: llm.guard.ok ? "LLM explanation passed the number check" : "LLM explanation rejected by the number check; using the template",
       detail: llm.guard.ok ? undefined : `Numbers not in evidence: ${llm.guard.unknown.join(", ")}`,
     });
   }
-  const evidenceDigest = hashCanonical(getEvidence(id).map((e) => ({ ...e, t: undefined })));
+  const evidenceDigest = hashCanonical((await getEvidence(id)).map((e) => ({ ...e, t: undefined })));
   const vHash = hashCanonical({ challenge_id: id, terms_hash: row.terms_hash, outcome: verdict.outcome, numbers: verdict.numbers, evidence: evidenceDigest });
-  addEvidence(id, "resolve", { kind: "decision", title: `Verdict: ${verdict.outcome.replace("_", " ")}`, numbers: { verdict_hash: vHash, evidence_digest: evidenceDigest } });
-  transition(id, ["RESOLVING", "LOCKED"], "DECIDED", { verdict_json: JSON.stringify(stored), verdict_hash: vHash, decided_at: new Date(nowMs).toISOString(), last_error: null });
+  await addEvidence(id, "resolve", { kind: "decision", title: `Verdict: ${verdict.outcome.replace("_", " ")}`, numbers: { verdict_hash: vHash, evidence_digest: evidenceDigest } });
+  await transition(id, ["RESOLVING", "LOCKED"], "DECIDED", { verdict_json: JSON.stringify(stored), verdict_hash: vHash, decided_at: new Date(nowMs).toISOString(), last_error: null });
   await chainDecide(id);
   return "decided";
 }
 
-function recordComputeSteps(id: string, t: Terms, v: Verdict, primary: PoolSeries[]): void {
-  const pp = (p: Verdict["end"], label: string) => {
+async function recordComputeSteps(id: string, t: Terms, v: Verdict, primary: PoolSeries[]): Promise<void> {
+  const pp = async (p: Verdict["end"], label: string) => {
     if (!p) return;
-    addEvidence(id, "resolve", {
+    await addEvidence(id, "resolve", {
       kind: "compute",
       title: `${label}: per-pool median of the ${p.pools[0]?.slots.length ?? 5} one-minute closes before ${new Date(p.at * 1000).toISOString().slice(0, 16)}Z`,
       numbers: {
@@ -541,16 +537,16 @@ function recordComputeSteps(id: string, t: Terms, v: Verdict, primary: PoolSerie
       } as never,
     });
   };
-  pp(v.start, "Start price");
-  pp(v.end, "Deadline price");
-  pp(v.other_start, `${t.other_token?.symbol ?? "Other"} start price`);
-  pp(v.other_end, `${t.other_token?.symbol ?? "Other"} deadline price`);
+  await pp(v.start, "Start price");
+  await pp(v.end, "Deadline price");
+  await pp(v.other_start, `${t.other_token?.symbol ?? "Other"} start price`);
+  await pp(v.other_end, `${t.other_token?.symbol ?? "Other"} deadline price`);
   if (v.touch) {
-    addEvidence(id, "resolve", { kind: "compute", title: "Minute-by-minute scan across pools", numbers: v.touch as never });
+    await addEvidence(id, "resolve", { kind: "compute", title: "Minute-by-minute scan across pools", numbers: v.touch as never });
   }
   // Chart data for the proof page: last 60 minutes of candles per pool.
   const D = floorMinute(isoToSec(t.deadline_utc));
-  addEvidence(id, "resolve", {
+  await addEvidence(id, "resolve", {
     kind: "note",
     title: "Chart data",
     numbers: {
@@ -574,14 +570,14 @@ export function verdictFacts(t: Terms, v: Verdict): Record<string, unknown> {
 }
 
 async function chainDecide(id: string): Promise<void> {
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   const c = chain();
   if (!c || row.decide_tx || !row.verdict_hash || !row.lock_tx) return;
   const v = JSON.parse(row.verdict_json!) as StoredVerdict;
   try {
     const sig = await c.decide(id, row.verdict_hash, OUTCOME_CODE[v.verdict.outcome]);
-    updateChallenge(id, { decide_tx: sig });
-    addEvidence(id, "resolve", { kind: "chain", title: "Verdict hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
+    await updateChallenge(id, { decide_tx: sig });
+    await addEvidence(id, "resolve", { kind: "chain", title: "Verdict hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
   } catch (e) {
     logFailure("chain.decide", id, e);
   }
@@ -590,7 +586,7 @@ async function chainDecide(id: string): Promise<void> {
 // ---------------- dispute & final ----------------
 
 export async function dispute(id: string, user: Party, nowMs = Date.now()): Promise<{ ok: boolean; reason?: string }> {
-  const row = getChallenge(id);
+  const row = await getChallenge(id);
   if (!row || row.status !== "DECIDED") return { ok: false, reason: "Only a fresh verdict can be disputed." };
   const t = rowTerms(row)!;
   const cfg = getRules(t.rule_version);
@@ -599,22 +595,22 @@ export async function dispute(id: string, user: Party, nowMs = Date.now()): Prom
   const loser = v.outcome === "WIN_A" ? row.opponent_id : v.outcome === "WIN_B" ? row.challenger_id : null;
   if (!loser) return { ok: false, reason: "A no-contest verdict can't be disputed." };
   if (user.tg_id !== loser) return { ok: false, reason: "Only the side that lost can dispute." };
-  if (!transition(id, ["DECIDED"], "DISPUTED")) return { ok: false, reason: "Already disputed." };
+  if (!await transition(id, ["DECIDED"], "DISPUTED")) return { ok: false, reason: "Already disputed." };
   await runDispute(id);
   return { ok: true };
 }
 
 async function runDispute(id: string): Promise<void> {
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   const t = rowTerms(row)!;
   const cfg = getRules(t.rule_version);
   const v = (JSON.parse(row.verdict_json!) as StoredVerdict).verdict;
   const D = floorMinute(isoToSec(t.deadline_utc));
-  addEvidence(id, "dispute", { kind: "note", title: "Dispute opened by the losing side", detail: "Checking the verdict against a second CoinGecko data path." });
+  await addEvidence(id, "dispute", { kind: "note", title: "Dispute opened by the losing side", detail: "Checking the verdict against a second CoinGecko data path." });
   let result;
   try {
     const sp = await secondPath(cg(), t.token, D);
-    for (const c of sp.calls) addEvidence(id, "dispute", { kind: "fetch", title: "Second data path", ...c });
+    for (const c of sp.calls) await addEvidence(id, "dispute", { kind: "fetch", title: "Second data path", ...c });
     // pct/outperform kinds: compare the deadline price of the main token (the number the verdict hinges on most)
     const primaryPrice = v.end?.p;
     result = checkDispute(v.outcome === "NO_CONTEST" ? undefined : primaryPrice, D, sp.points, cfg);
@@ -622,30 +618,30 @@ async function runDispute(id: string): Promise<void> {
     logFailure("dispute", id, e);
     result = { result: "UNAVAILABLE" as const, detail: "Second data path not reachable. The verdict stands on the primary data." };
   }
-  addEvidence(id, "dispute", { kind: "compute", title: `Dispute result: ${result.result}`, detail: result.detail, numbers: result as never });
+  await addEvidence(id, "dispute", { kind: "compute", title: `Dispute result: ${result.result}`, detail: result.detail, numbers: result as never });
   await finalize(id, result.result === "NO_CONTEST" ? "NO_CONTEST" : v.outcome, result);
 }
 
 export async function finalize(id: string, outcome: Verdict["outcome"], disputeResult?: Awaited<ReturnType<typeof checkDispute>>): Promise<void> {
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   const text = disputeResult ? narrateDispute(disputeResult) : "Dispute window closed with no dispute. Verdict is final.";
   const fin: StoredFinal = { outcome, dispute: disputeResult, text };
   const fHash = hashCanonical({ challenge_id: id, verdict_hash: row.verdict_hash, outcome, dispute: disputeResult ?? null });
-  if (!transition(id, ["DECIDED", "DISPUTED"], "FINAL", { final_json: JSON.stringify(fin), final_hash: fHash, final_at: nowIso(), dispute_json: disputeResult ? JSON.stringify(disputeResult) : null })) return;
-  settlePoints(row.chat_id, id, outcome, row.challenger_id, row.opponent_id!, row.points);
-  addEvidence(id, "final", { kind: "decision", title: `Final: ${outcome.replace("_", " ")}`, numbers: { final_hash: fHash, points: row.points } });
+  if (!await transition(id, ["DECIDED", "DISPUTED"], "FINAL", { final_json: JSON.stringify(fin), final_hash: fHash, final_at: nowIso(), dispute_json: disputeResult ? JSON.stringify(disputeResult) : null })) return;
+  await settlePoints(row.chat_id, id, outcome, row.challenger_id, row.opponent_id!, row.points);
+  await addEvidence(id, "final", { kind: "decision", title: `Final: ${outcome.replace("_", " ")}`, numbers: { final_hash: fHash, points: row.points } });
   await chainFinal(id);
 }
 
 async function chainFinal(id: string): Promise<void> {
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   const c = chain();
   if (!c || row.final_tx || !row.final_hash || !row.decide_tx) return;
   const f = JSON.parse(row.final_json!) as StoredFinal;
   try {
     const sig = await c.finalize(id, row.final_hash, OUTCOME_CODE[f.outcome]);
-    updateChallenge(id, { final_tx: sig });
-    addEvidence(id, "final", { kind: "chain", title: "Final verdict hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
+    await updateChallenge(id, { final_tx: sig });
+    await addEvidence(id, "final", { kind: "chain", title: "Final verdict hash committed on Solana", detail: explorerTx(sig), numbers: { tx: sig } });
   } catch (e) {
     logFailure("chain.final", id, e);
   }
@@ -663,20 +659,17 @@ export interface TickReport {
 /** One pass of the autonomous loop. Safe to run repeatedly and after restarts (state lives in SQLite). */
 export async function tick(nowMs = Date.now()): Promise<TickReport> {
   const rep: TickReport = { decided: [], finalized: [], expired: [], retried: [] };
-  const d = db();
   // 1. open challenges nobody took before the deadline
-  const open = d.prepare("SELECT id, deadline_utc FROM challenges WHERE status = 'OPEN'").all() as Array<{ id: string; deadline_utc: string }>;
+  const open = (await all("SELECT id, deadline_utc FROM challenges WHERE status = 'OPEN'")) as Array<{ id: string; deadline_utc: string }>;
   for (const r of open) {
-    if (Date.parse(r.deadline_utc) - getRules(CURRENT_RULE_VERSION).min_lead_min * 60000 <= nowMs && transition(r.id, ["OPEN"], "EXPIRED")) rep.expired.push(r.id);
+    if (Date.parse(r.deadline_utc) - getRules(CURRENT_RULE_VERSION).min_lead_min * 60000 <= nowMs && await transition(r.id, ["OPEN"], "EXPIRED")) rep.expired.push(r.id);
   }
   // 2. pending chain writes (retry)
-  for (const r of d.prepare("SELECT id FROM challenges WHERE status IN ('LOCKED','RESOLVING') AND lock_tx IS NULL AND terms_hash IS NOT NULL").all() as Array<{ id: string }>) await chainLock(r.id);
-  for (const r of d.prepare("SELECT id FROM challenges WHERE status IN ('DECIDED','DISPUTED','FINAL') AND decide_tx IS NULL AND lock_tx IS NOT NULL").all() as Array<{ id: string }>) await chainDecide(r.id);
-  for (const r of d.prepare("SELECT id FROM challenges WHERE status = 'FINAL' AND final_tx IS NULL AND decide_tx IS NOT NULL").all() as Array<{ id: string }>) await chainFinal(r.id);
+  for (const r of (await all("SELECT id FROM challenges WHERE status IN ('LOCKED','RESOLVING') AND lock_tx IS NULL AND terms_hash IS NOT NULL")) as Array<{ id: string }>) await chainLock(r.id);
+  for (const r of (await all("SELECT id FROM challenges WHERE status IN ('DECIDED','DISPUTED','FINAL') AND decide_tx IS NULL AND lock_tx IS NOT NULL")) as Array<{ id: string }>) await chainDecide(r.id);
+  for (const r of (await all("SELECT id FROM challenges WHERE status = 'FINAL' AND final_tx IS NULL AND decide_tx IS NOT NULL")) as Array<{ id: string }>) await chainFinal(r.id);
   // 3. due resolutions
-  const due = d
-    .prepare("SELECT id, deadline_utc, next_attempt_at FROM challenges WHERE status IN ('LOCKED','RESOLVING') ORDER BY deadline_utc")
-    .all() as Array<{ id: string; deadline_utc: string; next_attempt_at: string | null }>;
+  const due = (await all("SELECT id, deadline_utc, next_attempt_at FROM challenges WHERE status IN ('LOCKED','RESOLVING') ORDER BY deadline_utc")) as Array<{ id: string; deadline_utc: string; next_attempt_at: string | null }>;
   for (const r of due) {
     if (r.next_attempt_at && Date.parse(r.next_attempt_at) > nowMs) continue;
     const res = await resolveChallenge(r.id, nowMs);
@@ -684,26 +677,26 @@ export async function tick(nowMs = Date.now()): Promise<TickReport> {
     if (res === "retry") rep.retried.push(r.id);
   }
   // 4. dispute windows that closed
-  const decided = d.prepare("SELECT id, decided_at, terms_json FROM challenges WHERE status = 'DECIDED'").all() as Array<{ id: string; decided_at: string; terms_json: string }>;
+  const decided = (await all("SELECT id, decided_at, terms_json FROM challenges WHERE status = 'DECIDED'")) as Array<{ id: string; decided_at: string; terms_json: string }>;
   for (const r of decided) {
     const t = JSON.parse(r.terms_json) as Terms;
     if (Date.parse(r.decided_at) + getRules(t.rule_version).dispute_window_min * 60000 <= nowMs) {
-      const row = getChallenge(r.id)!;
+      const row = (await getChallenge(r.id))!;
       const v = (JSON.parse(row.verdict_json!) as StoredVerdict).verdict;
       await finalize(r.id, v.outcome);
       rep.finalized.push(r.id);
     }
   }
   // 5. disputes left half-done by a crash
-  for (const r of d.prepare("SELECT id FROM challenges WHERE status = 'DISPUTED' AND updated_at < ?").all(new Date(nowMs - 120000).toISOString()) as Array<{ id: string }>) {
+  for (const r of (await all("SELECT id FROM challenges WHERE status = 'DISPUTED' AND updated_at < ?", new Date(nowMs - 120000).toISOString())) as Array<{ id: string }>) {
     await runDispute(r.id);
     rep.finalized.push(r.id);
   }
   return rep;
 }
 
-export function statusCounts(): Record<string, number> {
-  const rows = db().prepare("SELECT status, COUNT(*) AS n FROM challenges GROUP BY status").all() as Array<{ status: string; n: number }>;
+export async function statusCounts(): Promise<Record<string, number>> {
+  const rows = (await all("SELECT status, COUNT(*) AS n FROM challenges GROUP BY status")) as Array<{ status: string; n: number }>;
   return Object.fromEntries(rows.map((r) => [r.status, r.n]));
 }
 
@@ -712,10 +705,10 @@ export { zonedToUtc };
 
 /** Answer the pending question by button index (Telegram callback data is limited to 64 bytes). */
 export async function answerByIndex(id: string, user: Party, idx: number, nowMs = Date.now()) {
-  const row = getChallenge(id);
+  const row = await getChallenge(id);
   if (!row || row.status !== "CLARIFY") return { kind: "ignored" as const, reason: "This question is closed." };
   const st = clarify(row)!;
   const opt = st.pending_options?.[idx];
   if (!st.pending || !opt) return { kind: "ignored" as const, reason: "Unknown option." };
-  return answerQuestion(id, user, st.pending as QuestionKey, opt.value, nowMs);
+  return await answerQuestion(id, user, st.pending as QuestionKey, opt.value, nowMs);
 }

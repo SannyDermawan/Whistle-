@@ -26,7 +26,7 @@ export async function POST(req: Request) {
     // Upfront flow (scheme_exact_svm: long handlers settle first, before the blockhash expires).
     // If the verdict then fails, the payment stays as a credit for this exact request body.
     let receipt: SettleResponse | null = null;
-    let signature = unusedCredit(memo);
+    let signature = await unusedCredit(memo);
     if (!signature) {
       const reqs = requirements(cfg, memo, await ch.conn.getLatestBlockhash("confirmed").catch(() => undefined));
       const required = (error: string, extra: Record<string, string> = {}) => {
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
     }
     try {
       const out = await resolveRequest(parsed.data);
-      markPaidVerdict(signature, out.verdict_id);
+      await markPaidVerdict(signature, out.verdict_id);
       const headers: Record<string, string> = receipt ? { "PAYMENT-RESPONSE": b64json(receipt) } : {};
       return NextResponse.json({ ...out, payment: { transaction: signature, network: cfg.network, credit_used: !receipt } }, { headers });
     } catch (e) {

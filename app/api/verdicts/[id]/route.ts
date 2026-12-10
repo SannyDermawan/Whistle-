@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const v = getApiVerdict(id);
+  const v = await getApiVerdict(id);
   return v ? NextResponse.json(v) : NextResponse.json({ error: "Not found" }, { status: 404 });
 }

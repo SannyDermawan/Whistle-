@@ -14,8 +14,8 @@
 import { loadEnv } from "../src/env";
 loadEnv();
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
-import { CoinGecko, sqliteCache } from "../src/core/coingecko";
-import { db } from "../src/db";
+import { CoinGecko, sqlCache } from "../src/core/coingecko";
+import { get, run } from "../src/db";
 import { findTokenCandidates, pickToken, selectPools } from "../src/core/market";
 import { getRules } from "../src/core/rules";
 import type { Candle } from "../src/core/engine";
@@ -45,7 +45,7 @@ function decimalStr(x: number): string {
 
 async function main() {
   const out = "eval/fixtures/historical.json";
-  const cg = new CoinGecko({ cache: sqliteCache(db) });
+  const cg = new CoinGecko({ cache: sqlCache({ get, run }) });
   const cfg = getRules("v1");
   const prev: HistCase[] = existsSync(out) ? (JSON.parse(readFileSync(out, "utf8")) as HistCase[]) : [];
   const cases: HistCase[] = [...prev];

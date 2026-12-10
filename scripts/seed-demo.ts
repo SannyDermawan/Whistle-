@@ -18,7 +18,7 @@ const arg = (k: string) => {
 async function main() {
   if (!process.argv.includes("--chain")) svc.setChain(null);
   const chat = arg("--chat") ?? "-1009990001";
-  upsertGroup(chat, "Degen Jaksel (demo)");
+  await upsertGroup(chat, "Degen Jaksel (demo)");
   const andi = { tg_id: "900001", username: "andi_demo" };
   const budi = { tg_id: "900002", username: "budi_demo" };
   const token = arg("--token") ?? "BONK";
@@ -56,27 +56,27 @@ async function main() {
   }
   if (out.kind !== "open") throw new Error(`Draft did not open: ${JSON.stringify(out)}`);
   const id = out.id;
-  svc.setPoints(id, andi, 25);
+  await svc.setPoints(id, andi, 25);
   const acc = await svc.accept(id, budi, t0 + 5 * 60e3);
   if (!acc.ok) throw new Error(`accept failed: ${acc.reason}`);
   console.log(`  locked ${id}`);
   const res = await svc.resolveChallenge(id, D + 4 * 60e3);
   console.log(`  resolve: ${res}`);
   if (process.argv.includes("--final")) {
-    const row = getChallenge(id)!;
+    const row = (await getChallenge(id))!;
     const v = JSON.parse(row.verdict_json!).verdict;
     await svc.finalize(id, v.outcome);
   }
   // Keep the timeline consistent with the simulated clock (the proof page shows these).
   const iso = (ms: number) => new Date(ms).toISOString();
-  const cur = getChallenge(id)!;
-  updateChallenge(id, {
+  const cur = (await getChallenge(id))!;
+  await updateChallenge(id, {
     created_at: iso(t0),
     locked_at: iso(t0 + 5 * 60e3),
     ...(cur.decided_at ? { decided_at: iso(D + 4 * 60e3) } : {}),
     ...(cur.final_at ? { final_at: iso(D + 65 * 60e3) } : {}),
   });
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   console.log(`  status ${row.status} · verdict ${row.verdict_json ? JSON.parse(row.verdict_json).verdict.outcome : "-"}`);
   console.log(`  proof: ${(process.env.PUBLIC_BASE_URL || "http://localhost:3000").replace(/\/$/, "")}/c/${id}`);
 }

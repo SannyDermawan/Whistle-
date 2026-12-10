@@ -33,8 +33,8 @@ export interface CgResult<T> {
 }
 
 export interface CacheStore {
-  get(key: string): { body: string; status: number; fetched_at: string } | undefined;
-  set(key: string, body: string, status: number, fetchedAt: string, ttlSec: number): void;
+  get(key: string): Promise<{ body: string; status: number; fetched_at: string } | undefined> | { body: string; status: number; fetched_at: string } | undefined;
+  set(key: string, body: string, status: number, fetchedAt: string, ttlSec: number): Promise<void> | void;
 }
 
 export class CgError extends Error {
@@ -112,7 +112,7 @@ export class CoinGecko {
     const url = `${this.base(kind)}${path}${qs ? "?" + qs : ""}`;
     const cacheKey = `${this.mode}:${url}`;
     if (ttlSec > 0 && this.cache) {
-      const hit = this.cache.get(cacheKey);
+      const hit = await this.cache.get(cacheKey);
       if (hit) {
         const call: CallRecord = {
           endpoint,
@@ -140,7 +140,7 @@ export class CoinGecko {
           continue;
         }
         if (!res.ok) throw new CgError(`CoinGecko ${res.status} on ${endpoint}: ${body.slice(0, 160)}`, res.status, call);
-        if (ttlSec > 0 && this.cache) this.cache.set(cacheKey, body, res.status, fetchedAt, ttlSec);
+        if (ttlSec > 0 && this.cache) await this.cache.set(cacheKey, body, res.status, fetchedAt, ttlSec);
         return { data: JSON.parse(body) as T, call };
       } catch (e) {
         if (e instanceof CgError && e.status < 500 && e.status !== 429) throw e;
@@ -271,20 +271,22 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** SQLite-backed cache. */
-export function sqliteCache(dbGetter: () => import("node:sqlite").DatabaseSync): CacheStore {
+/** SQL-backed cache (the app's database: libSQL file locally, Turso when hosted). */
+export function sqlCache(db: {
+  get: <T>(sql: string, ...args: Array<string | number>) => Promise<T | undefined>;
+  run: (sql: string, ...args: Array<string | number>) => Promise<unknown>;
+}): CacheStore {
   return {
-    get(key) {
-      const row = dbGetter().prepare("SELECT body, status, fetched_at, expires_at FROM http_cache WHERE key = ?").get(key) as
-        | { body: string; status: number; fetched_at: string; expires_at: number }
-        | undefined;
+    async get(key) {
+      const row = await db.get<{ body: string; status: number; fetched_at: string; expires_at: number }>(
+        "SELECT body, status, fetched_at, expires_at FROM http_cache WHERE key = ?",
+        key,
+      );
       if (!row || row.expires_at < Date.now() / 1000) return undefined;
       return row;
     },
-    set(key, body, status, fetchedAt, ttlSec) {
-      dbGetter()
-        .prepare("INSERT OR REPLACE INTO http_cache (key, body, status, fetched_at, expires_at) VALUES (?,?,?,?,?)")
-        .run(key, body, status, fetchedAt, Math.floor(Date.now() / 1000) + ttlSec);
+    async set(key, body, status, fetchedAt, ttlSec) {
+      await db.run("INSERT OR REPLACE INTO http_cache (key, body, status, fetched_at, expires_at) VALUES (?,?,?,?,?)", key, body, status, fetchedAt, Math.floor(Date.now() / 1000) + ttlSec);
     },
   };
 }

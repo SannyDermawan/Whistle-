@@ -93,3 +93,12 @@ verdict is final. If the data is bad, the prize goes back to the organizer.
   against the same Draft schema, explanation still behind the number guard). Groq had retired the
   first model tried; switched to `openai/gpt-oss-120b`. Explanations came back in English when
   Indonesian was asked; the system prompt now names the language rule explicitly.
+- **Hosting without a machine on.** Judges should be able to start a challenge themselves at any hour,
+  and no laptop should have to stay on for that. Vercel alone can't hold a SQLite file or a polling
+  loop, so the storage moved to libSQL (local file in development, Turso when hosted) and every database
+  call became async: about 130 call sites, converted with tsc as the checklist and a scan for calls
+  left without `await`. Telegram now has a webhook route, and the scheduler pass is one shared function
+  that the local loop and a cron route both call. Two catches on the way: the build traced the whole
+  project, 48 MB of local databases included, until the database path stopped being resolved at import
+  time; and grammY's webhook errors carry the bot token in their context, so the route now logs only
+  the message and answers 200 so Telegram doesn't redeliver a failing update. Tests 57/57, eval unchanged.

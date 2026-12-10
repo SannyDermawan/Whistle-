@@ -9,10 +9,10 @@ export const metadata: Metadata = { title: "Leaderboard" };
 
 export default async function Board({ params }: { params: Promise<{ chatId: string }> }) {
   const { chatId } = await params;
-  const g = groupBoard(chatId);
+  const g = await groupBoard(chatId);
   if (!g) notFound();
-  const rows = leaderboard(chatId, 50);
-  const recent = recentChallenges(12, chatId);
+  const rows = await leaderboard(chatId, 50);
+  const recent = await recentChallenges(12, chatId);
   return (
     <div className="wrap">
       <div className="page-head">

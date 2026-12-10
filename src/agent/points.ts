@@ -2,7 +2,7 @@
  * Free points. Every member gets a weekly allowance of points to put on challenges.
  * Points have no cash value, can't be bought, sold or withdrawn.
  */
-import { db, nowIso } from "../db";
+import { all, get, run, nowIso } from "../db";
 
 export const WEEKLY_ALLOWANCE = 100;
 export const POINT_CHOICES = [10, 25, 50];
@@ -17,20 +17,22 @@ export function isoWeek(d = new Date()): string {
 }
 
 /** Points the user has at play in challenges created this week (open, locked or deciding). */
-export function pointsInPlay(tgId: string, chatId: string): number {
+export async function pointsInPlay(tgId: string, chatId: string): Promise<number> {
   const weekStart = startOfIsoWeek();
-  const r = db()
-    .prepare(
-      `SELECT COALESCE(SUM(points),0) AS s FROM challenges
+  const r = (await get<{ s: number }>(
+    `SELECT COALESCE(SUM(points),0) AS s FROM challenges
        WHERE chat_id = ? AND created_at >= ? AND (challenger_id = ? OR opponent_id = ?)
        AND status IN ('OPEN','LOCKED','RESOLVING','DECIDED','DISPUTED','FINAL')`,
-    )
-    .get(chatId, weekStart, tgId, tgId) as { s: number };
+    chatId,
+    weekStart,
+    tgId,
+    tgId,
+  ))!;
   return r.s;
 }
 
-export function allowanceLeft(tgId: string, chatId: string): number {
-  return Math.max(0, WEEKLY_ALLOWANCE - pointsInPlay(tgId, chatId));
+export async function allowanceLeft(tgId: string, chatId: string): Promise<number> {
+  return Math.max(0, WEEKLY_ALLOWANCE - (await pointsInPlay(tgId, chatId)));
 }
 
 function startOfIsoWeek(d = new Date()): string {
@@ -41,26 +43,34 @@ function startOfIsoWeek(d = new Date()): string {
 }
 
 /** Settle a final challenge. Idempotent (unique per user/challenge/reason). */
-export function settlePoints(
+export async function settlePoints(
   chatId: string,
   challengeId: string,
   outcome: "WIN_A" | "WIN_B" | "NO_CONTEST",
   challenger: string,
   opponent: string,
   points: number,
-): void {
+): Promise<void> {
   const week = isoWeek();
-  const ins = db().prepare(
-    "INSERT OR IGNORE INTO points_ledger (tg_id, chat_id, week, delta, reason, challenge_id, created_at) VALUES (?,?,?,?,?,?,?)",
-  );
+  const ins = (tg: string, wk: string, delta: number, reason: string) =>
+    run(
+      "INSERT OR IGNORE INTO points_ledger (tg_id, chat_id, week, delta, reason, challenge_id, created_at) VALUES (?,?,?,?,?,?,?)",
+      tg,
+      chatId,
+      wk,
+      delta,
+      reason,
+      challengeId,
+      nowIso(),
+    );
   if (outcome === "NO_CONTEST") {
-    ins.run(challenger, chatId, week, 0, "no_contest", challengeId, nowIso());
-    ins.run(opponent, chatId, week, 0, "no_contest", challengeId, nowIso());
+    await ins(challenger, week, 0, "no_contest");
+    await ins(opponent, week, 0, "no_contest");
     return;
   }
   const [winner, loser] = outcome === "WIN_A" ? [challenger, opponent] : [opponent, challenger];
-  ins.run(winner, chatId, week, points, "win", challengeId, nowIso());
-  ins.run(loser, chatId, week, -points, "loss", challengeId, nowIso());
+  await ins(winner, week, points, "win");
+  await ins(loser, week, -points, "loss");
 }
 
 export interface BoardRow {
@@ -74,28 +84,32 @@ export interface BoardRow {
   streak: number;
 }
 
-export function leaderboard(chatId: string, limit = 20): BoardRow[] {
-  const rows = db()
-    .prepare(
-      `SELECT l.tg_id, u.username,
+export async function leaderboard(chatId: string, limit = 20): Promise<BoardRow[]> {
+  const rows = await all<Omit<BoardRow, "accuracy" | "streak">>(
+    `SELECT l.tg_id, u.username,
         SUM(l.delta) AS points,
         SUM(CASE WHEN l.reason='win' THEN 1 ELSE 0 END) AS wins,
         SUM(CASE WHEN l.reason='loss' THEN 1 ELSE 0 END) AS losses,
         SUM(CASE WHEN l.reason='no_contest' THEN 1 ELSE 0 END) AS no_contests
        FROM points_ledger l LEFT JOIN users u ON u.tg_id = l.tg_id
        WHERE l.chat_id = ? GROUP BY l.tg_id ORDER BY points DESC, wins DESC LIMIT ?`,
-    )
-    .all(chatId, limit) as Array<Omit<BoardRow, "accuracy" | "streak">>;
-  return rows.map((r) => {
-    const hist = db()
-      .prepare("SELECT reason FROM points_ledger WHERE chat_id = ? AND tg_id = ? AND reason IN ('win','loss') ORDER BY id DESC")
-      .all(chatId, r.tg_id) as Array<{ reason: string }>;
+    chatId,
+    limit,
+  );
+  const out: BoardRow[] = [];
+  for (const r of rows) {
+    const hist = await all<{ reason: string }>(
+      "SELECT reason FROM points_ledger WHERE chat_id = ? AND tg_id = ? AND reason IN ('win','loss') ORDER BY id DESC",
+      chatId,
+      r.tg_id,
+    );
     let streak = 0;
     for (const h of hist) {
       if (h.reason === "win") streak++;
       else break;
     }
     const decided = r.wins + r.losses;
-    return { ...r, accuracy: decided ? r.wins / decided : null, streak };
-  });
+    out.push({ ...r, accuracy: decided ? r.wins / decided : null, streak });
+  }
+  return out;
 }

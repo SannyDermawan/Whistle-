@@ -6,11 +6,11 @@ import { getChallenge, updateChallenge } from "../src/agent/store";
 
 const id = process.argv[2]!;
 if (!process.argv.includes("--chain")) svc.setChain(null);
-updateChallenge(id, { next_attempt_at: null });
+await updateChallenge(id, { next_attempt_at: null });
 const r = await svc.resolveChallenge(id);
-console.log("resolve:", r, getChallenge(id)?.last_error ?? "");
+console.log("resolve:", r, (await getChallenge(id))?.last_error ?? "");
 if (r === "decided" && process.argv.includes("--final")) {
-  const row = getChallenge(id)!;
+  const row = (await getChallenge(id))!;
   await svc.finalize(id, JSON.parse(row.verdict_json!).verdict.outcome);
 }
-console.log("status:", getChallenge(id)?.status);
+console.log("status:", (await getChallenge(id))?.status);

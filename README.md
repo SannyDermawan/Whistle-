@@ -133,7 +133,7 @@ Players never pay. Revenue comes from the people who run things (planned pricing
 
 ## Setup
 
-Requirements: Node.js 22.13+ (uses the built-in `node:sqlite`). For the program: Rust 1.89, Solana CLI
+Requirements: Node.js 22.13+. Storage is libSQL: a local file by default, Turso when hosted. For the program: Rust 1.89, Solana CLI
 and Anchor 1.2 (built under WSL here; see `scripts/program.sh`).
 
 ```bash
@@ -147,7 +147,10 @@ npm run mcp                 # MCP server on stdio
 npx tsx scripts/seed-demo.ts --final   # a settled demo challenge from real CoinGecko data
 ```
 
-Production: `npm run build && npm start` runs the web server and the agent side by side.
+Production, two options with the same code:
+- **Hosted, nothing left running (Vercel + Turso + a per-minute cron).** Telegram talks to a webhook
+  route and an external scheduler calls `/api/cron`. All free tiers. Step by step: [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Self-hosted.** `npm run build && npm start` runs the web server and the agent (polling) side by side.
 Telegram: create the bot with @BotFather, keep **privacy mode on** (Whistle only reads commands,
 mentions and button taps), add it to a group, then `/tz WIB` and `/whistle ...`.
 

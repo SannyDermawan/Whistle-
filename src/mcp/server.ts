@@ -46,9 +46,9 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   async ({ id }) => {
-    const v = getApiVerdict(id);
+    const v = await getApiVerdict(id);
     if (v) return json(v);
-    const c = getChallenge(id);
+    const c = await getChallenge(id);
     if (!c) return fail("Not found.");
     return json({
       id: c.id,
