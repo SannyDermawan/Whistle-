@@ -8,6 +8,12 @@ export const dynamic = "force-dynamic";
 
 const ORDER = ["CLARIFY", "OPEN", "LOCKED", "RESOLVING", "DECIDED", "DISPUTED", "FINAL", "EXPIRED", "CANCELLED", "REJECTED"];
 
+function age(sec: number): string {
+  if (sec < 120) return `${sec}s`;
+  if (sec < 7200) return `${Math.round(sec / 60)} min`;
+  return sec < 172800 ? `${Math.round(sec / 3600)} h` : `${Math.round(sec / 86400)} days`;
+}
+
 export default async function Status() {
   const s = await getStatus();
   const hbAge = s.heartbeat ? Math.round((Date.now() - Date.parse(s.heartbeat)) / 1000) : null;
@@ -21,7 +27,7 @@ export default async function Status() {
           {healthy ? <span className="chip win"><i />running</span> : <span className="chip nc"><i />{hbAge === null ? "never ran" : "stalled"}</span>}
         </h1>
         <p className="muted" style={{ marginTop: 8 }}>
-          Last heartbeat {hbAge === null ? "—" : `${hbAge}s ago`}. The loop resolves due challenges, retries failed fetches and chain writes, and closes dispute windows. State is in SQLite, so a restart picks up where it left off.
+          Last heartbeat {hbAge === null ? "—" : `${age(hbAge)} ago`}. The loop resolves due challenges, retries failed fetches and chain writes, and closes dispute windows. State is in SQLite, so a restart picks up where it left off.
         </p>
       </div>
       <div className="stat-grid">
@@ -47,7 +53,7 @@ export default async function Status() {
 
       <div className="grid2" style={{ marginTop: 16, alignItems: "start" }}>
         <section className="sheet box">
-          <h3>Challenges by state</h3>
+          <h2>Challenges by state</h2>
           <table className="t">
             <tbody>
               {ORDER.map((k) => (
@@ -74,7 +80,7 @@ export default async function Status() {
           </p>
         </section>
         <section className="sheet box">
-          <h3>Recent failures</h3>
+          <h2>Recent failures</h2>
           {s.failures.length === 0 ? (
             <p className="muted small">None recorded.</p>
           ) : (

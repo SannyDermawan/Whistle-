@@ -11,3 +11,9 @@ next-env.d.ts
 eval/cache/
 *.log
 .claude/settings.local.json
+
+# design working files: captures of other sites and superseded screenshots stay local
+/docs/design/references/
+/docs/design/qa/*
+!/docs/design/qa/NOTES.md
+!/docs/design/qa/v3-*
