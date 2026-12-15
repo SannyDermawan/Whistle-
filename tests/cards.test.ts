@@ -27,6 +27,12 @@ describe("telegram cards", () => {
     expect(rulesCard(row, t, "id")).toContain("Kartu aturan");
   });
 
+  it("only contains tags Telegram accepts, for every claim kind", () => {
+    for (const kind of ["above_at", "below_at", "touch_above", "touch_below"] as const)
+      for (const lang of ["en", "id"] as const)
+        expect(rulesCard(row, terms({ pools: [], kind }), lang).replace(/<\/?(b|i|code|a)( href="[^"]*")?>/g, "")).not.toMatch(/[<>]/);
+  });
+
   it("escapes HTML from user-provided names", () => {
     expect(esc("<b>&")).toBe("&lt;b&gt;&amp;");
     const evil = terms({ challenger_tg: { tg_id: "1", username: "x<script>" } });

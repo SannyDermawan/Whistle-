@@ -79,7 +79,7 @@ export function rulesCard(row: ChallengeRow, terms: Terms, lang: Lang): string {
     `<b>${t("claim", lang)} (${who(terms.challenger_tg, "A")}):</b> ${esc(claimText(terms))}`,
     `<b>${t("deadline", lang)}:</b> ${fmtLocal(terms.deadline_utc, terms.tz_display)} · ${terms.deadline_utc.slice(11, 16)} UTC`,
     `<b>${t("token", lang)}:</b> ${esc(terms.token.name)} · <code>${terms.token.mint.slice(0, 4)}…${terms.token.mint.slice(-4)}</code>${terms.other_token ? ` vs ${esc(terms.other_token.name)} · <code>${terms.other_token.mint.slice(0, 4)}…${terms.other_token.mint.slice(-4)}</code>` : ""}`,
-    `<b>${t("settled", lang)}:</b> ${settleLineFor(terms, lang)}`,
+    `<b>${t("settled", lang)}:</b> ${esc(settleLineFor(terms, lang))}`,
     `<b>${t("points", lang)}:</b> ${row.points} ${t("each", lang)}`,
   ];
   if (row.status === "OPEN") lines.push("", `<i>${t("waiting", lang)}</i>`);
