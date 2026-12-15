@@ -9,7 +9,10 @@ Built for the CoinGecko x Superteam hackathon, track AI Agents, Long Tail. The w
 written during the hackathon (first commit 10 Dec 2026).
 
 **Live:** https://whistle-six-woad.vercel.app · **Bot:** [@Whistle_Saypot_Bot](https://t.me/Whistle_Saypot_Bot) ·
-**A settled challenge:** [proof page](https://whistle-six-woad.vercel.app/c/mxhiga38f9748937)
+**Demo video (2:46):** https://youtu.be/Quk-2FnEc5o · **A settled challenge:**
+[proof page](https://whistle-six-woad.vercel.app/c/mxp3sidieded1d47) (the one in the video)
+
+[![Watch the demo video](docs/screenshots/demo-video.jpg)](https://youtu.be/Quk-2FnEc5o)
 
 ![Landing page: the hero box runs the bot's own rule parser](docs/screenshots/landing.png)
 
@@ -18,8 +21,9 @@ written during the hackathon (first commit 10 Dec 2026).
 - **In the browser:** type a claim such as `SOL above 250 Friday 20:00 WIB` in the box on the landing page.
   It shows the draft rules and the question the bot would ask. Nothing is sent.
 - **In Telegram:** add [@Whistle_Saypot_Bot](https://t.me/Whistle_Saypot_Bot) to a group, send
-  `/whistle SOL above 100 in 15 minutes`, answer its question, and have a second account tap
-  **Take the other side**. The verdict arrives a few minutes after the deadline.
+  `/whistle SOL above 100 in 20 minutes`, answer its question if it asks one, and have a second account
+  tap **Take the other side**. A challenge must be accepted at least 10 minutes before its deadline, so
+  do that within 10 minutes. The verdict arrives a few minutes after the deadline, on its own.
 - **From a terminal:** ask for a verdict on a deadline that has passed (use any time at least 3 minutes ago):
 
 ```bash
@@ -113,7 +117,7 @@ Details, every case and every failure: [docs/EVAL.md](docs/EVAL.md).
 | 5 manipulation cases (fake pools, wick, pushed pool, thin pool, stale pools) | 5/5 handled |
 | Number guard: explanation with invented numbers | rejected |
 
-Plus 57 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
+Plus 59 unit/integration tests (`npm test`), 13 Rust program tests, and 14 end-to-end chain checks.
 
 ## Community contests
 
@@ -201,15 +205,17 @@ read from the environment only and never logged.
 
 ## Screenshots
 
-A real settled challenge on devnet: the claim was that SOL would be above $60, and it closed at $59.8597.
+The bot posts the verdict in the group by itself, three minutes after the deadline:
+
+![WhistleBot verdict message in a Telegram group](docs/screenshots/telegram-verdict.jpg)
+
+Another real challenge settled on devnet, a close one: the claim was that SOL would be above $60, and it closed at $59.8597.
 
 ![Proof page with the verdict, prices and timeline](docs/screenshots/proof.png)
 
 Every step and CoinGecko call behind the verdict can be replayed:
 
 ![VAR review: each recorded step, the pools and the Solana transactions](docs/screenshots/review.png)
-
-<img src="docs/screenshots/proof-mobile.png" alt="Proof page on a phone" width="300">
 
 ## License
 
