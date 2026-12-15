@@ -5,9 +5,28 @@
 deadline from CoinGecko onchain data with a public proof page, and calls **no contest** when the data
 is not clean enough to be fair.
 
-Built for the CoinGecko x Superteam hackathon, track AI Agents, Long Tail.
+Built for the CoinGecko x Superteam hackathon, track AI Agents, Long Tail. The whole project was
+written during the hackathon (first commit 10 Dec 2026).
 
-![Proof page](docs/screenshots/proof.png)
+**Live:** https://whistle-six-woad.vercel.app · **Bot:** [@Whistle_Saypot_Bot](https://t.me/Whistle_Saypot_Bot) ·
+**A settled challenge:** [proof page](https://whistle-six-woad.vercel.app/c/mxhiga38f9748937)
+
+![Landing page: the hero box runs the bot's own rule parser](docs/screenshots/landing.png)
+
+## Try it in two minutes
+
+- **In the browser:** type a claim such as `SOL above 250 Friday 20:00 WIB` in the box on the landing page.
+  It shows the draft rules and the question the bot would ask. Nothing is sent.
+- **In Telegram:** add [@Whistle_Saypot_Bot](https://t.me/Whistle_Saypot_Bot) to a group, send
+  `/whistle SOL above 100 in 15 minutes`, answer its question, and have a second account tap
+  **Take the other side**. The verdict arrives a few minutes after the deadline.
+- **From a terminal:** ask for a verdict on a deadline that has passed (use any time at least 3 minutes ago):
+
+```bash
+curl -X POST https://whistle-six-woad.vercel.app/api/resolve \
+  -H 'content-type: application/json' \
+  -d '{"token":"SOL","kind":"above_at","threshold":"60","deadline_utc":"2026-12-15T17:00:00Z"}'
+```
 
 ## The story
 
@@ -182,9 +201,15 @@ read from the environment only and never logged.
 
 ## Screenshots
 
-| Proof page (mobile) | Landing | Status |
-|---|---|---|
-| ![](docs/screenshots/proof-mobile.png) | ![](docs/screenshots/landing.png) | ![](docs/screenshots/status.png) |
+A real settled challenge on devnet: the claim was that SOL would be above $60, and it closed at $59.8597.
+
+![Proof page with the verdict, prices and timeline](docs/screenshots/proof.png)
+
+Every step and CoinGecko call behind the verdict can be replayed:
+
+![VAR review: each recorded step, the pools and the Solana transactions](docs/screenshots/review.png)
+
+<img src="docs/screenshots/proof-mobile.png" alt="Proof page on a phone" width="300">
 
 ## License
 
