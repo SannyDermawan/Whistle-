@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractNumbers, guardExplanation, fmtUsd } from "../src/core/explain";
+import { extractNumbers, guardExplanation, fmtUsd, tidyNumbers } from "../src/core/explain";
 import { resolveTerms } from "../src/core/engine";
 import { narrateVerdict } from "../src/core/narrate";
 import { getRules } from "../src/core/rules";
@@ -62,5 +62,13 @@ describe("canonical hashing", () => {
   it("terms hash changes when any rule field changes", () => {
     expect(termsHash(terms())).not.toBe(termsHash(terms({ threshold: "0.000031" })));
     expect(termsHash(terms())).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("tidyNumbers (display only)", () => {
+  it("rounds raw prices and leaves everything else alone", () => {
+    expect(tidyNumbers("The price was 56.42411589209005 USD, below the 100 USD threshold.")).toBe("The price was $56.4241, below the $100 threshold.");
+    expect(tidyNumbers("It closed at $0.0000178234567 in pool_5rCf1D, spread 0.10650647%.")).toBe("It closed at $0.000017823 in pool_5rCf1D, spread 0.11%.");
+    expect(tidyNumbers("2026-12-15T18:13:00.000Z, SOL / USDC, 3 of 3 pools, $59.8597, 5%")).toBe("2026-12-15T18:13:00.000Z, SOL / USDC, 3 of 3 pools, $59.8597, 5%");
   });
 });

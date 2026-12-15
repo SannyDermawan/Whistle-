@@ -80,6 +80,14 @@ export function fmtUsd(x: number): string {
   return "$" + x.toFixed(digits).replace(/0+$/, "");
 }
 
+/** Display only: rounds raw decimals in a stored sentence ("56.42411589209005 USD" -> "$56.4241"). Stored text and hashes keep every digit. */
+export function tidyNumbers(text: string): string {
+  return text
+    .replace(/(?<![\w.])(\d+\.\d{3,})\s?%/g, (_, n: string) => fmtPct(Number(n)))
+    .replace(/(?<![\w.,$])(\d+(?:\.\d+)?)\sUSD\b/g, (_, n: string) => fmtUsd(Number(n)))
+    .replace(/(?<![\w.,])(\$?)(\d+\.\d{5,})(?![\w%]|\.\d)/g, (_, d: string, n: string) => (d ? fmtUsd(Number(n)) : fmtUsd(Number(n)).slice(1)));
+}
+
 export function fmtPct(x: number): string {
   return x.toFixed(2) + "%";
 }

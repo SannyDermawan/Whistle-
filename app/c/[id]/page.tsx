@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { getProof, type ProofModel } from "@/src/web/data";
 import { getRules } from "@/src/core/rules";
 import { claimText, type Terms } from "@/src/core/terms";
-import { fmtUsd, fmtPct } from "@/src/core/explain";
+import { fmtUsd, fmtPct, tidyNumbers } from "@/src/core/explain";
 import { fmtLocal } from "@/src/agent/time";
 import { explorerTx, explorerAddress, challengePda, cluster } from "@/src/solana/client";
 import { PriceChart } from "../../_components/PriceChart";
@@ -90,7 +90,8 @@ function Result({ m, p }: { m: ProofModel; p: PhaseInfo }) {
     kicker = isFinal ? "Full time" : "Verdict · VAR window open";
     head = outcome === "NO_CONTEST" ? "No contest" : `${winner} wins`;
     // Display only: Geist has no glyph for U+202F (narrow no-break space) that models sometimes emit.
-    body = (verdict?.explanation_source === "llm" && verdict.llm_text ? verdict.llm_text : verdict?.text)?.replace(/\u202F/g, "\u00A0");
+    const said = verdict?.explanation_source === "llm" && verdict.llm_text ? verdict.llm_text : verdict?.text;
+    body = said && tidyNumbers(said).replace(/\u202F/g, "\u00A0");
   } else if (t) {
     kicker = p.phase === "open" ? "Waiting for kick-off" : p.phase === "live" ? "Live" : "Settling";
     head = p.phase === "open" ? "Open for the other side" : p.phase === "live" ? "In play" : "Reading the pools";

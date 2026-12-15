@@ -1,7 +1,7 @@
 /** Telegram message cards (HTML parse mode). Short, scannable, same layout every time. */
 import { getRules } from "../core/rules";
 import { claimText, type Terms } from "../core/terms";
-import { fmtUsd } from "../core/explain";
+import { fmtUsd, tidyNumbers } from "../core/explain";
 import { fmtLocal } from "../agent/time";
 import type { ChallengeRow, StoredFinal, StoredVerdict } from "../agent/store";
 import { explorerTx } from "../solana/client";
@@ -107,7 +107,7 @@ export function verdictCard(row: ChallengeRow, terms: Terms, sv: StoredVerdict, 
     `<b>WHISTLE · ${t("verdict", lang)}</b>  <code>#${row.id.slice(-6)}</code>`,
     `<b>${esc(head)}</b>`,
     "",
-    esc(body),
+    esc(tidyNumbers(body)),
   ];
   if (v.end?.p !== undefined) {
     const pools = v.end.pools.filter((p) => p.valid).map((p) => `${esc(p.name)}: ${fmtUsd(p.p_pool!)}`);
@@ -126,7 +126,7 @@ export function finalCard(row: ChallengeRow, terms: Terms, f: StoredFinal, lang:
     f.outcome === "NO_CONTEST"
       ? "No contest"
       : `${f.outcome === "WIN_A" ? who(terms.challenger_tg, "Side A") : who(terms.opponent_tg, "Side B")} ${lang === "id" ? "menang" : "wins"} · +${row.points} ${lang === "id" ? "poin" : "points"}`;
-  const lines = [`<b>WHISTLE · ${t("final", lang)}</b>  <code>#${row.id.slice(-6)}</code>`, `<b>${esc(head)}</b>`, "", esc(f.text)];
+  const lines = [`<b>WHISTLE · ${t("final", lang)}</b>  <code>#${row.id.slice(-6)}</code>`, `<b>${esc(head)}</b>`, "", esc(tidyNumbers(f.text))];
   if (row.final_tx) lines.push(`<a href="${explorerTx(row.final_tx)}">${lang === "id" ? "Putusan final di Solana" : "Final verdict on Solana"} ↗</a>`);
   if (!isPublicUrl()) lines.push(`${t("proof", lang)}: ${proofUrl(row.id)}`);
   return lines.join("\n");
