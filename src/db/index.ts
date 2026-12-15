@@ -4,7 +4,7 @@
  * Privacy: only Telegram IDs, usernames and challenge text are stored. No other chat content.
  */
 import "../net";
-import { createClient, type Client, type InValue } from "@libsql/client";
+import type { Client, InValue } from "@libsql/client";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -171,6 +171,8 @@ async function open(): Promise<Client> {
   const url = dbUrl();
   const local = url.startsWith("file:");
   if (local && url !== "file::memory:") mkdirSync(/* turbopackIgnore: true */ dirname(url.slice(5)), { recursive: true });
+  // The local-file driver needs a native SQLite binary that serverless hosts do not ship; Turso needs only HTTP.
+  const { createClient } = local ? await import("@libsql/client") : await import("@libsql/client/http");
   const c = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN, intMode: "number" });
   if (local && url !== "file::memory:") {
     await c.execute("PRAGMA journal_mode = WAL");
